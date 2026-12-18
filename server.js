@@ -110,7 +110,19 @@ app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'receiver
 app.get('/send', (req, res) => res.sendFile(path.join(__dirname, 'public', 'send.html')));
 const APK_DIR = path.join(__dirname, 'app');
 const apkAvailable = () => fs.existsSync(path.join(APK_DIR, 'castboard.apk'));
-app.get('/api/public', (req, res) => res.json({ deviceName: cfg.deviceName, airplay: airplayRunning, apk: apkAvailable() }));
+app.get('/api/public', (req, res) => res.json({ deviceName: cfg.deviceName, airplay: airplayRunning, apk: apkAvailable(), httpPort: cfg.httpPort }));
+// Pagina di download dell'app Android su HTTP semplice: Chrome per Android blocca i download
+// dalle pagine HTTPS con certificato autofirmato.
+app.get('/android', (req, res) => {
+  const ok = apkAvailable();
+  res.type('html').send(`<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CastBoard per Android</title><style>body{margin:0;font-family:Roboto,system-ui,sans-serif;background:linear-gradient(160deg,#08173a,#0d2a6b);min-height:100vh;display:flex;justify-content:center;padding:2rem 1rem;box-sizing:border-box}
+.c{background:#fff;border-radius:14px;padding:1.6rem;max-width:480px;width:100%;color:#1b2a46;align-self:flex-start}h1{font-size:1.35rem;margin:0 0 .6rem}p,li{color:#5d6c88;line-height:1.5}
+a.b{display:block;text-align:center;margin:1.2rem 0;padding:1rem;border-radius:.7rem;background:#3b82f6;color:#fff;font-weight:600;font-size:1.1rem;text-decoration:none}</style></head><body><div class="c">
+<h1>CastBoard per Android</h1>${ok ? `<a class="b" href="/app/castboard.apk" download="castboard.apk">Scarica l'app (APK)</a>
+<ol><li>Se Chrome avvisa che il file potrebbe essere pericoloso, tocca <b>Scarica comunque</b>: l'app non viene dal Play Store, per questo lo segnala.</li><li>Apri il file scaricato e tocca <b>Installa</b>. Se viene bloccato, consenti l'installazione da questa fonte.</li><li>Apri l'app <b>CastBoard</b>, tocca <b>Scansiona il QR della LIM</b> e poi <b>Avvia condivisione</b>.</li></ol>`
+  : `<p>L'app non è ancora presente su questa LIM: va copiato <b>castboard.apk</b> nella cartella <b>app/</b> del server.</p>`}</div></body></html>`);
+});
 app.use('/app', express.static(APK_DIR));
 app.use('/agent', express.static(path.join(__dirname, 'agent'), {
   setHeaders: (res) => res.setHeader('Content-Disposition', 'attachment')

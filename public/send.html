@@ -150,7 +150,9 @@ if (isIOS || isAndroid || !canShare) {
       $('#pinA').textContent = pin || '(quello sulla LIM)';
       // Se l'app è installata la apre già collegata; altrimenti Chrome scarica l'APK (se presente sulla LIM)
       const q = `server=${encodeURIComponent(location.host)}&pin=${encodeURIComponent(pin)}`;
-      const fallback = p.apk ? `;S.browser_fallback_url=${encodeURIComponent(location.origin + '/app/castboard.apk')}` : '';
+      const dl = `http://${location.hostname}:${p.httpPort || 8080}/android`;   // download su HTTP: Chrome blocca l'APK dalla pagina HTTPS autofirmata
+      $('#getApk').href = dl; $('#getApk').removeAttribute('download');
+      const fallback = p.apk ? `;S.browser_fallback_url=${encodeURIComponent(dl)}` : '';
       $('#openApp').href = `intent://pair?${q}#Intent;scheme=castboard;package=it.castboard.app${fallback};end`;
       $('#getApk').hidden = !p.apk; $('#noApk').hidden = !!p.apk;
     } else if (isIOS) {
