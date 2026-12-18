@@ -52,8 +52,8 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:.5rem;padding:.8rem;font-size
   <div class="card" id="android" hidden>
     <h1>Android: usa l'app CastBoard</h1>
     <p>L'app trasmette schermo e audio, ti fa comandare il telefono toccando la LIM e continua a trasmettere anche quando lo schermo del telefono si abbassa.</p>
-    <a class="btn" id="openApp" href="#">Apri nell'app CastBoard</a>
-    <a class="btn ghost" id="getApk" href="/app/castboard.apk" download hidden>Scarica l'app (APK)</a>
+    <a class="btn ghost" id="getApk" href="/app/castboard.apk" download hidden>1. Scarica e installa l'app (APK)</a>
+    <a class="btn" id="openApp" href="#">2. Apri nell'app CastBoard</a>
     <div class="note" id="noApk" hidden>L'app non è ancora caricata sulla LIM. Chiedi di copiare <b>castboard.apk</b> nella cartella <code>app/</code> del server (vedi README).</div>
     <p style="font-size:.85rem;margin-top:1rem">Dopo l'installazione, se il pulsante non apre l'app, avviala e tocca <b>Scansiona QR</b> davanti alla LIM. PIN: <b id="pinA"></b></p>
   </div>
@@ -148,7 +148,10 @@ if (isIOS || isAndroid || !canShare) {
     if (isAndroid) {
       $('#android').hidden = false;
       $('#pinA').textContent = pin || '(quello sulla LIM)';
-      $('#openApp').href = `castboard://pair?server=${encodeURIComponent(location.host)}&pin=${encodeURIComponent(pin)}`;
+      // Se l'app è installata la apre già collegata; altrimenti Chrome scarica l'APK (se presente sulla LIM)
+      const q = `server=${encodeURIComponent(location.host)}&pin=${encodeURIComponent(pin)}`;
+      const fallback = p.apk ? `;S.browser_fallback_url=${encodeURIComponent(location.origin + '/app/castboard.apk')}` : '';
+      $('#openApp').href = `intent://pair?${q}#Intent;scheme=castboard;package=it.castboard.app${fallback};end`;
       $('#getApk').hidden = !p.apk; $('#noApk').hidden = !!p.apk;
     } else if (isIOS) {
       $('#ios').hidden = false;
