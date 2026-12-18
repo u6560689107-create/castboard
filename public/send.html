@@ -207,7 +207,7 @@ $('#start').onclick = async () => {
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
       video: { width: { ideal: w, max: w }, height: { ideal: h, max: h }, frameRate: { ideal: 30, max: 30 } },
-      audio: wantAudio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false } : false,
+      audio: wantAudio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false, channelCount: 2, sampleRate: 48000 } : false,
       systemAudio: wantAudio ? 'include' : 'exclude',
       selfBrowserSurface: 'exclude', surfaceSwitching: 'include', monitorTypeSurfaces: 'include', preferCurrentTab: false
     });
@@ -218,6 +218,7 @@ $('#start').onclick = async () => {
   const vt = stream.getVideoTracks()[0];
   vt.contentHint = $('#hint').value;
   vt.addEventListener('ended', () => stop(false));
+  for (const at of stream.getAudioTracks()) at.contentHint = 'music';
   $('#preview').srcObject = stream;
 
   active = true;
@@ -284,6 +285,23 @@ function onMsg(m) {
   }
 }
 
+
+// Audio di qualità musicale: Opus stereo, banda alta, niente pause (DTX). Di base WebRTC lo tratta come voce.
+function musicSdp(desc) {
+  let sdp = desc.sdp;
+  const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
+  if (!m) return desc;
+  const pt = m[1], want = { stereo: '1', 'sprop-stereo': '1', maxaveragebitrate: '256000', maxplaybackrate: '48000', usedtx: '0', useinbandfec: '1' };
+  const re = new RegExp('a=fmtp:' + pt + ' ([^\\r\\n]*)');
+  const cur = sdp.match(re);
+  const params = {};
+  if (cur) for (const kv of cur[1].split(';')) { const [k, v] = kv.split('='); if (k) params[k.trim()] = (v || '').trim(); }
+  Object.assign(params, want);
+  const line = 'a=fmtp:' + pt + ' ' + Object.entries(params).map(([k, v]) => k + '=' + v).join(';');
+  sdp = cur ? sdp.replace(re, line) : sdp.replace(m[0], m[0] + '\r\n' + line);
+  return { type: desc.type, sdp };
+}
+
 // ---------------- WebRTC ----------------
 async function offer() {
   if (!active || !stream) return;
@@ -303,7 +321,7 @@ async function offer() {
     else if (s === 'failed') { dot('Link', 'err', 'Connessione persa – nuovo tentativo…'); setTimeout(() => { if (cur === pc) offer(); }, 1000); }
   };
   const o = await pc.createOffer();
-  await pc.setLocalDescription(o);
+  await pc.setLocalDescription(musicSdp(o));
   wsSend({ type: 'signal', data: { session: my, sdp: pc.localDescription } });
   dot('Link', 'warn', 'Connessione alla LIM…');
 }
@@ -326,6 +344,11 @@ async function tuneBitrate() {
   const h = +LS.get('cb_q', '1080');
   const max = h >= 1440 ? 14e6 : h >= 1080 ? 8e6 : 4e6;
   for (const s of pc.getSenders()) {
+    if (s.track && s.track.kind === 'audio') {
+      const a = s.getParameters(); if (!a.encodings || !a.encodings.length) a.encodings = [{}];
+      a.encodings[0].maxBitrate = 256000; a.encodings[0].priority = 'high'; try { await s.setParameters(a); } catch {}
+      continue;
+    }
     if (!s.track || s.track.kind !== 'video') continue;
     const p = s.getParameters();
     if (!p.encodings || !p.encodings.length) p.encodings = [{}];
@@ -357,6 +380,10 @@ async function offerViewer(vid) {
     if (vpcs.get(vid) !== v) return;
     viewersCount();
     if (p.connectionState === 'connected') {
+      for (const s of p.getSenders()) if (s.track && s.track.kind === 'audio') {
+        const a = s.getParameters(); if (!a.encodings || !a.encodings.length) a.encodings = [{}];
+        a.encodings[0].maxBitrate = 256000; s.setParameters(a).catch(() => {});
+      }
       for (const s of p.getSenders()) if (s.track && s.track.kind === 'video') {   // agli spettatori basta meno banda
         const prm = s.getParameters(); if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
         prm.encodings[0].maxBitrate = 2.5e6; s.setParameters(prm).catch(() => {});
@@ -364,7 +391,7 @@ async function offerViewer(vid) {
     }
     if (p.connectionState === 'failed') setTimeout(() => { if (vpcs.get(vid) === v) offerViewer(vid); }, 2000);
   };
-  await p.setLocalDescription(await p.createOffer());
+  await p.setLocalDescription(musicSdp(await p.createOffer()));
   wsSend({ type: 'signal', to: vid, data: { session, sdp: p.localDescription } });
 }
 function closeViewer(vid, quiet) {

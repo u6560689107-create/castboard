@@ -111,6 +111,21 @@ function layout() {
   $('#grid').className = 'n' + Math.min(Math.max(n, 1), 4);
 }
 
+// Audio di qualità musicale: Opus stereo, banda alta, niente pause (DTX). Di base WebRTC lo tratta come voce.
+function musicSdp(desc) {
+  let sdp = desc.sdp;
+  const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
+  if (!m) return desc;
+  const pt = m[1], want = { stereo: '1', 'sprop-stereo': '1', maxaveragebitrate: '256000', maxplaybackrate: '48000', usedtx: '0', useinbandfec: '1' };
+  const re = new RegExp('a=fmtp:' + pt + ' ([^\\r\\n]*)');
+  const cur = sdp.match(re);
+  const params = {};
+  if (cur) for (const kv of cur[1].split(';')) { const [k, v] = kv.split('='); if (k) params[k.trim()] = (v || '').trim(); }
+  Object.assign(params, want);
+  const line = 'a=fmtp:' + pt + ' ' + Object.entries(params).map(([k, v]) => k + '=' + v).join(';');
+  sdp = cur ? sdp.replace(re, line) : sdp.replace(m[0], m[0] + '\r\n' + line);
+  return { type: desc.type, sdp };
+}
 async function onSignal(from, d) {
   const t = tiles.get(from) || ensureTile(from); layout();
   try {
@@ -118,7 +133,7 @@ async function onSignal(from, d) {
       if (!t.pc || t.session !== d.session) newPc(t, d.session);
       await t.pc.setRemoteDescription(d.sdp);
       for (const c of t.q.splice(0)) await t.pc.addIceCandidate(c).catch(() => {});
-      await t.pc.setLocalDescription(await t.pc.createAnswer());
+      await t.pc.setLocalDescription(musicSdp(await t.pc.createAnswer()));
       wsSend({ type: 'signal', to: from, data: { session: d.session, sdp: t.pc.localDescription } });
     } else if (d.candidate && t.pc && d.session === t.session) {
       if (t.pc.remoteDescription) await t.pc.addIceCandidate(d.candidate).catch(() => {}); else t.q.push(d.candidate);
