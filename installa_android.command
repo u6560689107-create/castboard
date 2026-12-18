@@ -71,7 +71,12 @@ echo "  1) CastBoard        – schermo e audio sulla LIM"
 echo "  2) CastBoard Touch  – in più puoi comandare il telefono toccando la LIM"
 read -r -p "Scrivi 1 o 2 e premi Invio [2]: " SCELTA
 if [ "$SCELTA" = "1" ]; then APK="app/castboard.apk"; else APK="app/castboard-touch.apk"; SCELTA=2; fi
-[ -f "$APK" ] || { echo "✗ Manca $APK: usa la cartella castboard aggiornata."; pausa; exit 1; }
+if [ ! -f "$APK" ]; then
+  echo "→ Scarico l'app da GitHub…"
+  mkdir -p app
+  curl -fL --progress-bar -o "$APK" "https://raw.githubusercontent.com/u6560689107-create/castboard/main/$APK" \
+    || { echo "✗ Download dell'app non riuscito. Controlla Internet e riprova."; pausa; exit 1; }
+fi
 
 # Toglie la versione precedente (firme diverse tra una compilazione e l'altra)
 if "$ADB" shell pm list packages | tr -d '\r' | grep -qx "package:$PKG"; then
