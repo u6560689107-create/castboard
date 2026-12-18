@@ -89,6 +89,13 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             toast("Cerca «CastBoard – tocco dalla LIM» e attivalo")
         }
+        if (!BuildConfig.TOUCH) {
+            findViewById<TextView>(R.id.tvTouchInfo).text =
+                "Questa è la versione che si installa su tutti i telefoni: trasmette schermo e audio. " +
+                "Il comando del telefono toccando la LIM è nella versione «CastBoard Touch»."
+            findViewById<Button>(R.id.btnTouch).visibility = android.view.View.GONE
+            tvTouch.visibility = android.view.View.GONE
+        }
         handleIntent(intent)
     }
 

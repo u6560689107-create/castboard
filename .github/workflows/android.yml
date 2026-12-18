@@ -38,24 +38,28 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../android-build.log
+          ./gradlew assembleStandardRelease assembleTouchRelease --no-daemon --stacktrace 2>&1 | tee ../android-build.log
 
       - name: Prepara file
-        run: cp android/app/build/outputs/apk/release/app-release.apk castboard.apk
+        run: |
+          cp android/app/build/outputs/apk/standard/release/app-standard-release.apk castboard.apk
+          cp android/app/build/outputs/apk/touch/release/app-touch-release.apk castboard-touch.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: castboard-apk
-          path: castboard.apk
+          path: |
+            castboard.apk
+            castboard-touch.apk
 
       # Mette l'APK direttamente nel repository (cartella app/), pronto per il server
       - name: Salva APK nel repository
         run: |
-          mkdir -p app && cp castboard.apk app/castboard.apk
+          mkdir -p app && cp castboard.apk app/castboard.apk && cp castboard-touch.apk app/castboard-touch.apk
           rm -f android-build.log
           git config user.name "castboard-build"
           git config user.email "castboard-build@users.noreply.github.com"
-          git add app/castboard.apk
+          git add app/castboard.apk app/castboard-touch.apk
           git commit -m "APK compilato [skip ci]" || exit 0
           git pull --rebase && git push
 

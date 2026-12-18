@@ -120,6 +120,8 @@ app.get('/android', (req, res) => {
 .c{background:#fff;border-radius:14px;padding:1.6rem;max-width:480px;width:100%;color:#1b2a46;align-self:flex-start}h1{font-size:1.35rem;margin:0 0 .6rem}p,li{color:#5d6c88;line-height:1.5}
 a.b{display:block;text-align:center;margin:1.2rem 0;padding:1rem;border-radius:.7rem;background:#3b82f6;color:#fff;font-weight:600;font-size:1.1rem;text-decoration:none}</style></head><body><div class="c">
 <h1>CastBoard per Android</h1>${ok ? `<a class="b" href="/app/castboard.apk" download="castboard.apk">Scarica l'app (APK)</a>
+<p style="font-size:.9rem">Versione <b>senza tocco dalla LIM</b>: si installa su tutti i telefoni e trasmette schermo e audio.</p>
+${fs.existsSync(path.join(APK_DIR, 'castboard-touch.apk')) ? `<p style="font-size:.9rem">Vuoi comandare il telefono toccando la LIM? <a href="/app/castboard-touch.apk" download="castboard-touch.apk">Scarica CastBoard Touch</a>. Google Play Protect la blocca perché usa il servizio Accessibilità: si installa solo mettendo in pausa la scansione di Play Protect (vedi README).</p>` : ''}
 <ol><li>Se Chrome avvisa che il file potrebbe essere pericoloso, tocca <b>Scarica comunque</b>: l'app non viene dal Play Store, per questo lo segnala.</li><li>Apri il file scaricato e tocca <b>Installa</b>. Se viene bloccato, consenti l'installazione da questa fonte.</li><li>Apri l'app <b>CastBoard</b>, tocca <b>Scansiona il QR della LIM</b> e poi <b>Avvia condivisione</b>.</li></ol>`
   : `<p>L'app non è ancora presente su questa LIM: va copiato <b>castboard.apk</b> nella cartella <b>app/</b> del server.</p>`}</div></body></html>`);
 });

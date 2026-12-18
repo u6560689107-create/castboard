@@ -38,6 +38,21 @@ android {
             signingConfig = signingConfigs.findByName("castboard") ?: signingConfigs.getByName("debug")
         }
     }
+    buildFeatures { buildConfig = true }
+    flavorDimensions += "tipo"
+    productFlavors {
+        // Si installa ovunque: schermo + audio, niente servizio Accessibilità (Play Protect non la blocca)
+        create("standard") {
+            dimension = "tipo"
+            buildConfigField("boolean", "TOUCH", "false")
+        }
+        // Con il tocco dalla LIM: usa il servizio Accessibilità
+        create("touch") {
+            dimension = "tipo"
+            versionNameSuffix = "-touch"
+            buildConfigField("boolean", "TOUCH", "true")
+        }
+    }
     packaging {
         jniLibs { useLegacyPackaging = true }   // librerie native estratte all'installazione: più compatibile
     }

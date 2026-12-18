@@ -45,13 +45,14 @@
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:id="@+id/touchCard"
             android:orientation="vertical" android:background="@drawable/card" android:padding="18dp"
             android:layout_marginTop="14dp">
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="Tocco dalla LIM" android:textColor="#1B2A46" android:textSize="18sp" android:textStyle="bold" />
 
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+            <TextView android:id="@+id/tvTouchInfo" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
                 android:textColor="#5D6C88" android:textSize="14sp"
                 android:text="Per comandare il telefono toccando la LIM attiva una volta «CastBoard – tocco dalla LIM» in Accessibilità. Sulla LIM: tocco = tocco, trascina = scorri/trascina, due dita = scorrimento, tasto destro della penna = Indietro.\n\nSe l'interruttore è grigio (Android 13+): Impostazioni › App › CastBoard › menu ⋮ › «Consenti impostazioni con restrizioni», poi riprova." />
 
