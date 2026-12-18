@@ -11,12 +11,37 @@ android {
         applicationId = "it.castboard.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }   // tutti i telefoni reali; APK più leggero
+    }
+    // La chiave di firma arriva dal workflow (variabili d'ambiente) e non viene mai salvata nel repository.
+    val ksFile = System.getenv("CB_KEYSTORE")?.let { file(it) }
+    val ksPass = System.getenv("CB_KEYPASS")
+    signingConfigs {
+        if (ksFile != null && ksFile.exists() && ksPass != null) {
+            create("castboard") {
+                storeFile = ksFile
+                storePassword = ksPass
+                keyAlias = "castboard"
+                keyPassword = ksPass
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            isDebuggable = false
+            signingConfig = signingConfigs.findByName("castboard") ?: signingConfigs.getByName("debug")
+        }
     }
+    packaging {
+        jniLibs { useLegacyPackaging = true }   // librerie native estratte all'installazione: più compatibile
+    }
+    lint { checkReleaseBuilds = false }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

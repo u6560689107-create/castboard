@@ -22,15 +22,26 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      # Chiave di firma temporanea: creata qui, usata solo per questa compilazione, mai salvata
+      - name: Chiave di firma temporanea
+        run: |
+          PW=$(openssl rand -hex 16)
+          echo "::add-mask::$PW"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/castboard.jks" -storetype PKCS12 -alias castboard \
+            -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PW" -keypass "$PW" \
+            -dname "CN=CastBoard, O=CastBoard, C=IT" > /dev/null
+          echo "CB_KEYSTORE=$RUNNER_TEMP/castboard.jks" >> "$GITHUB_ENV"
+          echo "CB_KEYPASS=$PW" >> "$GITHUB_ENV"
+
       - name: Compila APK
         working-directory: android
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../android-build.log
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../android-build.log
 
       - name: Prepara file
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk castboard.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk castboard.apk
 
       - uses: actions/upload-artifact@v4
         with:
