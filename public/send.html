@@ -153,7 +153,7 @@ if (isIOS || isAndroid || !canShare) {
       const dl = `http://${location.hostname}:${p.httpPort || 8080}/android`;   // download su HTTP: Chrome blocca l'APK dalla pagina HTTPS autofirmata
       $('#getApk').href = dl; $('#getApk').removeAttribute('download');
       const fallback = p.apk ? `;S.browser_fallback_url=${encodeURIComponent(dl)}` : '';
-      $('#openApp').href = `intent://pair?${q}#Intent;scheme=castboard;package=it.castboard.app${fallback};end`;
+      $('#openApp').href = `intent://pair?${q}#Intent;scheme=castboard;package=eu.castboard.lim${fallback};end`;
       $('#getApk').hidden = !p.apk; $('#noApk').hidden = !!p.apk;
     } else if (isIOS) {
       $('#ios').hidden = false;

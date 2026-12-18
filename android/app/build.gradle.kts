@@ -8,11 +8,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "it.castboard.app"
+        applicationId = "eu.castboard.lim"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }   // tutti i telefoni reali; APK più leggero
     }
     // La chiave di firma arriva dal workflow (variabili d'ambiente) e non viene mai salvata nel repository.
