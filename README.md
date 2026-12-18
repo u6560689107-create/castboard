@@ -49,6 +49,10 @@ Poi apri sulla LIM `http://localhost:8080` a schermo intero (F11). Su Windows pu
 **Browser supportati:** Chrome, Edge, Firefox e Safari su Windows, macOS, Linux e Chromebook. L'audio di tutto il sistema funziona con Chrome/Edge su Windows e ChromeOS; su macOS e Linux è disponibile l'audio di una scheda del browser.
 Se scansioni il QR con un telefono, la pagina riconosce il dispositivo e mostra la strada giusta: l'app per Android, AirPlay per iPhone e iPad.
 
+## Guardare dal telefono (modalità spettatore)
+
+Chi condivide dal computer vede nella pagina di invio un **QR «Guarda dal telefono»**. Inquadrandolo, qualsiasi telefono (Android o iPhone) vede **schermo e audio** del computer direttamente nel browser, senza installare nulla e senza avvisi sul certificato (pagina `http://IP:8080/watch`). Funziona anche senza la LIM accesa e con più telefoni insieme (`maxViewers` in config.json, default 10). Dalla pagina di invio sul telefono c'è anche il pulsante *Guarda sul telefono lo schermo condiviso*. Si vedono le condivisioni fatte dal browser del computer; quelle dall'app Android restano solo sulla LIM.
+
 ## Android: app CastBoard
 
 Il progetto è nella cartella `android/` (Kotlin, WebRTC). Per ottenere l'APK:

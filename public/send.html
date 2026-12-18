@@ -35,6 +35,9 @@ a.btn{text-decoration:none}
 .dot.warn{background:var(--warn)}
 .dot.err{background:var(--err)}
 video{width:100%;border-radius:.6rem;background:#0b1220;margin-top:1rem;aspect-ratio:16/9;object-fit:contain}
+.watch{display:flex;gap:1rem;align-items:center;margin-top:1rem;background:#eff6ff;border-radius:.7rem;padding:.8rem;font-size:.88rem;color:#1e3a8a;line-height:1.45}
+.watch img{width:120px;height:120px;flex:none;background:#fff;border-radius:.4rem;image-rendering:pixelated}
+.watch code{font-size:.78rem;word-break:break-all;user-select:all}
 .err{background:#fef2f2;color:#991b1b;border-radius:.6rem;padding:.8rem 1rem;margin-top:1rem;font-size:.92rem;line-height:1.45}
 .note{background:#eff6ff;color:#1e3a8a;border-radius:.6rem;padding:.8rem 1rem;margin-top:1rem;font-size:.9rem;line-height:1.45}
 details summary{cursor:pointer;font-weight:600}
@@ -55,6 +58,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:.5rem;padding:.8rem;font-size
     <a class="btn ghost" id="getApk" href="/app/castboard.apk" download hidden>1. Scarica e installa l'app (APK)</a>
     <a class="btn" id="openApp" href="#">2. Apri nell'app CastBoard</a>
     <div class="note" id="noApk" hidden>L'app non è ancora caricata sulla LIM. Chiedi di copiare <b>castboard.apk</b> nella cartella <code>app/</code> del server (vedi README).</div>
+    <a class="btn ghost watchLink" href="#">Guarda sul telefono lo schermo condiviso</a>
     <p style="font-size:.85rem;margin-top:1rem">Dopo l'installazione, se il pulsante non apre l'app, avviala e tocca <b>Scansiona QR</b> davanti alla LIM. PIN: <b id="pinA"></b></p>
   </div>
 
@@ -67,6 +71,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:.5rem;padding:.8rem;font-size
       2. Tocca <b>Duplica schermo</b>.<br>
       3. Scegli <b id="iosName">la LIM</b>. Immagine e audio vanno sulla LIM.
     </div>
+    <a class="btn ghost watchLink" href="#">Guarda sul telefono lo schermo condiviso</a>
     <div class="err" id="iosOff" hidden>Il ricevitore AirPlay non è attivo su questa LIM: va installato UxPlay sul computer della LIM (vedi README).</div>
     <p style="font-size:.85rem;margin-top:1rem">Per non interrompere la duplicazione imposta <i>Impostazioni › Schermo e luminosità › Blocco automatico › Mai</i> durante la lezione. Con lo schermo bloccato iOS ferma l'immagine, ma l'audio inviato via AirPlay da Musica, Podcast e altre app continua.</p>
   </div>
@@ -103,6 +108,11 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:.5rem;padding:.8rem;font-size
       <div class="st"><span class="dot" id="dAudio"></span><span id="tAudio"></span></div>
       <div class="st"><span class="dot" id="dTouch"></span><span id="tTouch">Touch dalla LIM: agente non collegato</span></div>
       <div class="st"><span class="dot" id="dAwake"></span><span id="tAwake"></span></div>
+      <div class="st"><span class="dot" id="dView"></span><span id="tView">Nessun telefono sta guardando</span></div>
+    </div>
+    <div class="watch" id="watchBox" hidden>
+      <img id="watchQr" alt="QR per guardare dal telefono">
+      <div><b>Guarda dal telefono</b><br>Inquadra il QR con la fotocamera del telefono (Android o iPhone): lo schermo condiviso si vede nel browser, senza installare niente.<br><code id="watchUrl"></code></div>
     </div>
     <video id="preview" muted playsinline autoplay></video>
     <button class="btn stop" id="stop">Interrompi condivisione</button>
@@ -145,6 +155,8 @@ if (isIOS || isAndroid || !canShare) {
   $('#setup').hidden = true;
   const pin = qs.get('pin') || LS.get('cb_pin', '');
   fetch('/api/public').then(r => r.json()).catch(() => ({})).then(p => {
+    const w = `http://${location.hostname}:${p.httpPort || 8080}/watch${pin ? '?pin=' + encodeURIComponent(pin) : ''}`;
+    document.querySelectorAll('.watchLink').forEach(a => a.href = w);
     if (isAndroid) {
       $('#android').hidden = false;
       $('#pinA').textContent = pin || '(quello sulla LIM)';
@@ -226,6 +238,7 @@ function stop(remote) {
   clearTimeout(reconnectT); clearTimeout(discT);
   try { pc && pc.close(); } catch {}
   pc = null;
+  for (const id of [...vpcs.keys()]) closeViewer(id);
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null;
   try { ws && ws.close(); } catch {}
@@ -253,12 +266,15 @@ function onMsg(m) {
   switch (m.type) {
     case 'welcome':
       id = m.id; LS.set('cb_id', id); ice = m.iceServers || [];
-      renderAgent(); setAgent(m.agent);
+      renderAgent(); setAgent(m.agent); showWatchQr();
+      for (const v of (m.viewers || [])) offerViewer(v);
       if (m.receiverOnline) offer(); else dot('Link', 'warn', 'In attesa che la LIM sia pronta…');
       break;
     case 'receiver-ready': offer(); break;
     case 'receiver-gone': dot('Link', 'warn', 'La LIM non è connessa – in attesa…'); break;
-    case 'signal': onSignal(m.data); break;
+    case 'signal': if (m.from === 'receiver' || !m.from) onSignal(m.data); else onViewerSignal(m.from, m.data); break;
+    case 'viewer-joined': offerViewer(m.id); break;
+    case 'viewer-left': closeViewer(m.id); break;
     case 'agent': setAgent(m.connected); break;
     case 'kicked': stop(true); break;
     case 'error':
@@ -321,6 +337,55 @@ async function tuneBitrate() {
 function sendMeta() {
   const st = stream && stream.getVideoTracks()[0]?.getSettings();
   if (st) wsSend({ type: 'meta', meta: { surface: st.displaySurface || null, w: st.width, h: st.height } });
+}
+
+// ---------------- spettatori: telefoni che guardano lo schermo condiviso ----------------
+const vpcs = new Map();   // viewerId -> { pc, session, q }
+function viewersCount() {
+  const n = [...vpcs.values()].filter(v => v.pc.connectionState === 'connected').length;
+  dot('View', n ? 'ok' : '', n ? `${n} ${n === 1 ? 'telefono sta' : 'telefoni stanno'} guardando` : 'Nessun telefono sta guardando');
+}
+async function offerViewer(vid) {
+  if (!active || !stream) return;
+  closeViewer(vid, true);
+  const session = Date.now(), v = { pc: new RTCPeerConnection({ iceServers: ice }), session, q: [] };
+  vpcs.set(vid, v);
+  const p = v.pc;
+  for (const tr of stream.getTracks()) p.addTrack(tr, stream);
+  p.onicecandidate = (e) => { if (e.candidate) wsSend({ type: 'signal', to: vid, data: { session, candidate: e.candidate } }); };
+  p.onconnectionstatechange = () => {
+    if (vpcs.get(vid) !== v) return;
+    viewersCount();
+    if (p.connectionState === 'connected') {
+      for (const s of p.getSenders()) if (s.track && s.track.kind === 'video') {   // agli spettatori basta meno banda
+        const prm = s.getParameters(); if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
+        prm.encodings[0].maxBitrate = 2.5e6; s.setParameters(prm).catch(() => {});
+      }
+    }
+    if (p.connectionState === 'failed') setTimeout(() => { if (vpcs.get(vid) === v) offerViewer(vid); }, 2000);
+  };
+  await p.setLocalDescription(await p.createOffer());
+  wsSend({ type: 'signal', to: vid, data: { session, sdp: p.localDescription } });
+}
+function closeViewer(vid, quiet) {
+  const v = vpcs.get(vid); if (!v) return;
+  vpcs.delete(vid); try { v.pc.close(); } catch {}
+  if (!quiet) viewersCount();
+}
+async function onViewerSignal(vid, d) {
+  const v = vpcs.get(vid); if (!v || d.session !== v.session) return;
+  try {
+    if (d.sdp && d.sdp.type === 'answer') { await v.pc.setRemoteDescription(d.sdp); for (const c of v.q.splice(0)) await v.pc.addIceCandidate(c).catch(() => {}); }
+    else if (d.candidate) { if (v.pc.remoteDescription) await v.pc.addIceCandidate(d.candidate).catch(() => {}); else v.q.push(d.candidate); }
+  } catch (e) { console.warn(e); }
+}
+let watchShown = false;
+function showWatchQr() {
+  if (watchShown) return;
+  fetch('/api/watchqr?pin=' + encodeURIComponent(LS.get('cb_pin', ''))).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j) return; watchShown = true;
+    $('#watchQr').src = j.qr; $('#watchUrl').textContent = j.url; $('#watchBox').hidden = false;
+  }).catch(() => {});
 }
 
 // ---------------- dispositivo sempre attivo ----------------

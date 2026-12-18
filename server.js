@@ -26,6 +26,7 @@ const DEFAULTS = {
   httpsPort: 8443,
   pin: 'auto',              // 'auto' = nuovo PIN a ogni avvio, oppure un numero fisso
   maxSources: 4,
+  maxViewers: 10,          // telefoni che guardano lo schermo condiviso (modalità spettatore)
   holdSeconds: 120,         // per quanto la LIM tiene l'ultima immagine se il dispositivo si disconnette
   theme: 1,
   allowRemoteReceiver: false,
@@ -108,6 +109,13 @@ const app = express();
 app.disable('x-powered-by');
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'receiver.html')));
 app.get('/send', (req, res) => res.sendFile(path.join(__dirname, 'public', 'send.html')));
+app.get('/watch', (req, res) => res.sendFile(path.join(__dirname, 'public', 'watch.html')));
+// QR per far guardare lo schermo condiviso dai telefoni (su HTTP: niente avviso del certificato)
+app.get('/api/watchqr', async (req, res) => {
+  if (String(req.query.pin) !== PIN) return res.status(403).json({ error: 'bad-pin' });
+  const url = `http://${primary().ip}:${cfg.httpPort}/watch?pin=${PIN}`;
+  res.json({ url, qr: await QRCode.toDataURL(url, { margin: 1, width: 360 }) });
+});
 const APK_DIR = path.join(__dirname, 'app');
 const apkAvailable = () => fs.existsSync(path.join(APK_DIR, 'castboard.apk'));
 app.get('/api/public', (req, res) => res.json({ deviceName: cfg.deviceName, airplay: airplayRunning, apk: apkAvailable(), httpPort: cfg.httpPort }));
@@ -137,6 +145,7 @@ const httpsServer = https.createServer(getCert(), app);
 // ---------- WebSocket ----------
 const senders = new Map();   // id -> { ws, name, meta }
 const agents = new Map();    // senderId -> ws
+const viewers = new Map();   // viewerId -> ws (telefoni in modalità spettatore)
 let receiver = null;
 
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
@@ -172,8 +181,18 @@ function onHello(ws, m, local) {
     }
     ws.role = 'sender'; ws.id = id;
     senders.set(id, { ws, name: String(m.name || 'Dispositivo').slice(0, 40), meta: null });
-    send(ws, { type: 'welcome', role: 'sender', id, iceServers: cfg.iceServers, receiverOnline: !!receiver, agent: agents.has(id) });
+    send(ws, { type: 'welcome', role: 'sender', id, iceServers: cfg.iceServers, receiverOnline: !!receiver, agent: agents.has(id), viewers: [...viewers.keys()] });
     send(receiver, { type: 'sender-joined', id, name: senders.get(id).name, agent: agents.has(id) });
+    for (const v of viewers.values()) send(v, { type: 'sender-joined', id, name: senders.get(id).name });
+    return;
+  }
+  if (m.role === 'viewer') {
+    if (viewers.size >= (cfg.maxViewers || 10)) return send(ws, { type: 'error', code: 'full-viewers' });
+    let id; do { id = 'V' + genId(); } while (viewers.has(id));
+    ws.role = 'viewer'; ws.id = id;
+    viewers.set(id, ws);
+    send(ws, { type: 'welcome', role: 'viewer', id, senders: senderList(), iceServers: cfg.iceServers });
+    for (const s of senders.values()) send(s.ws, { type: 'viewer-joined', id });
     return;
   }
   if (m.role === 'agent') {
@@ -191,7 +210,10 @@ function onHello(ws, m, local) {
 
 function route(ws, m) {
   if (ws.role === 'sender') {
-    if (m.type === 'signal') send(receiver, { type: 'signal', from: ws.id, data: m.data });
+    if (m.type === 'signal') {
+      if (m.to && viewers.has(m.to)) send(viewers.get(m.to), { type: 'signal', from: ws.id, data: m.data });
+      else send(receiver, { type: 'signal', from: ws.id, data: m.data });
+    }
     else if (m.type === 'input-cap') {            // app Android: riceve lei stessa i tocchi
       if (m.on && agents.get(ws.id) !== ws) { agents.set(ws.id, ws); send(receiver, { type: 'agent', id: ws.id, connected: true }); }
       else if (!m.on && agents.get(ws.id) === ws) { agents.delete(ws.id); send(receiver, { type: 'agent', id: ws.id, connected: false }); }
@@ -200,6 +222,10 @@ function route(ws, m) {
       const s = senders.get(ws.id); if (s) s.meta = m.meta;
       send(receiver, { type: 'meta', from: ws.id, meta: m.meta });
     } else if (m.type === 'bye') { ws.bye = true; ws.close(); }
+    return;
+  }
+  if (ws.role === 'viewer') {
+    if (m.type === 'signal' && senders.has(m.to)) send(senders.get(m.to).ws, { type: 'signal', from: ws.id, data: m.data });
     return;
   }
   if (ws.role === 'receiver') {
@@ -225,8 +251,12 @@ function onClose(ws) {
     if (s && s.ws === ws) {
       senders.delete(ws.id);
       send(receiver, { type: 'sender-left', id: ws.id, bye: !!ws.bye });
+      for (const v of viewers.values()) send(v, { type: 'sender-left', id: ws.id, bye: !!ws.bye });
     }
     if (agents.get(ws.id) === ws) agents.delete(ws.id);
+  } else if (ws.role === 'viewer' && viewers.get(ws.id) === ws) {
+    viewers.delete(ws.id);
+    for (const s of senders.values()) send(s.ws, { type: 'viewer-left', id: ws.id });
   } else if (ws.role === 'agent' && agents.get(ws.id) === ws) {
     agents.delete(ws.id);
     send(receiver, { type: 'agent', id: ws.id, connected: false });
