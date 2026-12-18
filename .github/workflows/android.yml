@@ -1,0 +1,57 @@
+name: App Android (APK)
+
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Compila APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../android-build.log
+
+      - name: Prepara file
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk castboard.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: castboard-apk
+          path: castboard.apk
+
+      # Mette l'APK direttamente nel repository (cartella app/), pronto per il server
+      - name: Salva APK nel repository
+        run: |
+          mkdir -p app && cp castboard.apk app/castboard.apk
+          rm -f android-build.log
+          git config user.name "castboard-build"
+          git config user.email "castboard-build@users.noreply.github.com"
+          git add app/castboard.apk
+          git commit -m "APK compilato [skip ci]" || exit 0
+          git pull --rebase && git push
+
+      # Se la compilazione fallisce salva il log nel repository, per poterlo correggere
+      - name: Salva log errori
+        if: failure()
+        run: |
+          git config user.name "castboard-build"
+          git config user.email "castboard-build@users.noreply.github.com"
+          git add -f android-build.log
+          git commit -m "Log compilazione non riuscita [skip ci]" || exit 0
+          git pull --rebase && git push

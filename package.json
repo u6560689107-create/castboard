@@ -1,0 +1,14 @@
+{
+  "name": "castboard",
+  "version": "1.0.0",
+  "description": "Ricevitore di condivisione schermo wireless per LIM e monitor interattivi",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.0",
+    "qrcode": "^1.5.4",
+    "selfsigned": "^2.4.1",
+    "ws": "^8.18.0"
+  }
+}

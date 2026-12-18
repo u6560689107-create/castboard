@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="CastBoard" android:textColor="#EAF1FF" android:textSize="24sp" android:textStyle="bold"
+            android:layout_marginBottom="16dp" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@drawable/card" android:padding="18dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Condividi sulla LIM" android:textColor="#1B2A46" android:textSize="20sp" android:textStyle="bold" />
+
+            <Button android:id="@+id/btnScan" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:text="Scansiona il QR della LIM" />
+
+            <EditText android:id="@+id/etServer" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:hint="Indirizzo LIM, es. 192.168.1.20:8443" android:inputType="textUri" android:layout_marginTop="8dp" />
+
+            <EditText android:id="@+id/etPin" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:hint="PIN" android:inputType="number" android:maxLength="6" />
+
+            <EditText android:id="@+id/etName" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:hint="Nome visualizzato" android:inputType="textPersonName" android:maxLength="40" />
+
+            <CheckBox android:id="@+id/cbAudio" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:checked="true" android:text="Trasmetti anche l'audio del telefono" />
+
+            <CheckBox android:id="@+id/cbAwake" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:checked="true" android:text="Non spegnere lo schermo (luminosità ridotta)" />
+
+            <Button android:id="@+id/btnStart" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:text="Avvia condivisione"
+                android:backgroundTint="#3B82F6" android:textColor="#FFFFFF" />
+
+            <Button android:id="@+id/btnStop" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Interrompi" android:backgroundTint="#DC2626" android:textColor="#FFFFFF" />
+
+            <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:textColor="#1B2A46" android:textSize="15sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@drawable/card" android:padding="18dp"
+            android:layout_marginTop="14dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Tocco dalla LIM" android:textColor="#1B2A46" android:textSize="18sp" android:textStyle="bold" />
+
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:textColor="#5D6C88" android:textSize="14sp"
+                android:text="Per comandare il telefono toccando la LIM attiva una volta «CastBoard – tocco dalla LIM» in Accessibilità. Sulla LIM: tocco = tocco, trascina = scorri/trascina, due dita = scorrimento, tasto destro della penna = Indietro.\n\nSe l'interruttore è grigio (Android 13+): Impostazioni › App › CastBoard › menu ⋮ › «Consenti impostazioni con restrizioni», poi riprova." />
+
+            <Button android:id="@+id/btnTouch" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:text="Apri impostazioni Accessibilità" />
+
+            <TextView android:id="@+id/tvTouch" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="#1B2A46" android:textSize="15sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

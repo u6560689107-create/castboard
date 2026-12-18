@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CastBoard" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#3B82F6</item>
+        <item name="colorPrimaryDark">#0D2A6B</item>
+        <item name="colorAccent">#3B82F6</item>
+        <item name="android:statusBarColor">#0D2A6B</item>
+        <item name="android:windowBackground">@drawable/bg</item>
+    </style>
+</resources>

@@ -1,0 +1,285 @@
+'use strict';
+/*
+ * CastBoard — server di segnalazione per la condivisione schermo wireless su LIM.
+ * - HTTP  (default 8080): schermata ricevitore per la LIM (apri http://localhost:8080)
+ * - HTTPS (default 8443): pagina di invio per i dispositivi (https://IP:8443/send)
+ * - WebSocket /ws: segnalazione WebRTC, eventi touch verso l'agente, impostazioni
+ */
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const http = require('http');
+const https = require('https');
+const express = require('express');
+const { WebSocketServer } = require('ws');
+const { spawn } = require('child_process');
+const QRCode = require('qrcode');
+const selfsigned = require('selfsigned');
+
+const CFG_PATH = path.join(__dirname, 'config.json');
+const CERT_DIR = path.join(__dirname, 'certs');
+const DEFAULTS = {
+  deviceName: os.hostname(),
+  hotspotSsid: '',
+  hotspotPassword: '',
+  httpPort: 8080,
+  httpsPort: 8443,
+  pin: 'auto',              // 'auto' = nuovo PIN a ogni avvio, oppure un numero fisso
+  maxSources: 4,
+  holdSeconds: 120,         // per quanto la LIM tiene l'ultima immagine se il dispositivo si disconnette
+  theme: 1,
+  allowRemoteReceiver: false,
+  iceServers: [],
+  airplay: { enabled: 'auto', command: 'uxplay', extraArgs: [] }   // ricevitore AirPlay per iPhone/iPad (UxPlay)
+};
+
+function loadCfg() {
+  try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(CFG_PATH, 'utf8')) }; }
+  catch { return { ...DEFAULTS }; }
+}
+let cfg = loadCfg();
+function saveCfg() { fs.writeFileSync(CFG_PATH, JSON.stringify(cfg, null, 2)); }
+if (!fs.existsSync(CFG_PATH)) saveCfg();
+
+const PIN = cfg.pin === 'auto' ? String(Math.floor(1000 + Math.random() * 9000)) : String(cfg.pin);
+
+// ---------- rete ----------
+function lanInterfaces() {
+  const out = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if (a.family !== 'IPv4' || a.internal) continue;
+      out.push({ name, ip: a.address, mac: a.mac, linkLocal: a.address.startsWith('169.254.') });
+    }
+  }
+  out.sort((a, b) => (a.linkLocal - b.linkLocal));
+  return out;
+}
+function primary() {
+  const l = lanInterfaces();
+  return l[0] || { ip: '127.0.0.1', mac: '00:00:00:00:00:00', name: 'lo' };
+}
+const isLoopback = (ip) => !ip || ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+
+// ---------- certificato HTTPS (serve ai browser per poter condividere lo schermo) ----------
+function getCert() {
+  fs.mkdirSync(CERT_DIR, { recursive: true });
+  const keyP = path.join(CERT_DIR, 'key.pem');
+  const certP = path.join(CERT_DIR, 'cert.pem');
+  const ipsP = path.join(CERT_DIR, 'ips.json');
+  const ips = ['127.0.0.1', ...lanInterfaces().map(i => i.ip)].sort();
+  let oldIps = null;
+  try { oldIps = JSON.parse(fs.readFileSync(ipsP, 'utf8')); } catch {}
+  const custom = fs.existsSync(path.join(CERT_DIR, 'custom'));
+  if (fs.existsSync(keyP) && fs.existsSync(certP) && (custom || JSON.stringify(oldIps) === JSON.stringify(ips))) {
+    return { key: fs.readFileSync(keyP), cert: fs.readFileSync(certP) };
+  }
+  const altNames = [{ type: 2, value: 'localhost' }, { type: 2, value: os.hostname() },
+    ...ips.map(ip => ({ type: 7, ip }))];
+  const pems = selfsigned.generate([{ name: 'commonName', value: cfg.deviceName || 'CastBoard' }], {
+    days: 3650, keySize: 2048, algorithm: 'sha256',
+    extensions: [{ name: 'basicConstraints', cA: false },
+      { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
+      { name: 'extKeyUsage', serverAuth: true },
+      { name: 'subjectAltName', altNames }]
+  });
+  fs.writeFileSync(keyP, pems.private);
+  fs.writeFileSync(certP, pems.cert);
+  fs.writeFileSync(ipsP, JSON.stringify(ips));
+  return { key: pems.private, cert: pems.cert };
+}
+
+// ---------- info per la LIM ----------
+async function info() {
+  const p = primary();
+  const senderUrl = `https://${p.ip}:${cfg.httpsPort}/send?pin=${PIN}`;
+  const qr = await QRCode.toDataURL(senderUrl, { margin: 1, width: 420, errorCorrectionLevel: 'M' });
+  return {
+    deviceName: cfg.deviceName, ip: p.ip, mac: p.mac, ips: lanInterfaces().map(i => i.ip),
+    pin: PIN, senderUrl, shortUrl: `https://${p.ip}:${cfg.httpsPort}/send`, qr,
+    hotspotSsid: cfg.hotspotSsid, hotspotPassword: cfg.hotspotPassword,
+    theme: cfg.theme, holdSeconds: cfg.holdSeconds, maxSources: cfg.maxSources,
+    airplay: airplayRunning, apk: apkAvailable()
+  };
+}
+
+// ---------- HTTP ----------
+const app = express();
+app.disable('x-powered-by');
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'receiver.html')));
+app.get('/send', (req, res) => res.sendFile(path.join(__dirname, 'public', 'send.html')));
+const APK_DIR = path.join(__dirname, 'app');
+const apkAvailable = () => fs.existsSync(path.join(APK_DIR, 'castboard.apk'));
+app.get('/api/public', (req, res) => res.json({ deviceName: cfg.deviceName, airplay: airplayRunning, apk: apkAvailable() }));
+app.use('/app', express.static(APK_DIR));
+app.use('/agent', express.static(path.join(__dirname, 'agent'), {
+  setHeaders: (res) => res.setHeader('Content-Disposition', 'attachment')
+}));
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+
+const httpServer = http.createServer(app);
+const httpsServer = https.createServer(getCert(), app);
+
+// ---------- WebSocket ----------
+const senders = new Map();   // id -> { ws, name, meta }
+const agents = new Map();    // senderId -> ws
+let receiver = null;
+
+const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+const genId = () => {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let id;
+  do { id = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(''); }
+  while (senders.has(id));
+  return id;
+};
+const senderList = () => [...senders.entries()].map(([id, s]) => ({ id, name: s.name, meta: s.meta, agent: agents.has(id) }));
+
+function onHello(ws, m, local) {
+  if (m.role === 'receiver') {
+    if (!local && !cfg.allowRemoteReceiver) return send(ws, { type: 'error', code: 'remote-receiver-disabled' });
+    if (receiver && receiver !== ws) { send(receiver, { type: 'replaced' }); receiver.close(); }
+    receiver = ws; ws.role = 'receiver';
+    info().then(i => send(ws, { type: 'welcome', role: 'receiver', info: i, senders: senderList(), iceServers: cfg.iceServers }));
+    for (const s of senders.values()) send(s.ws, { type: 'receiver-ready' });
+    return;
+  }
+  if (String(m.pin) !== PIN) return send(ws, { type: 'error', code: 'bad-pin' });
+
+  if (m.role === 'sender') {
+    let id = typeof m.id === 'string' && /^[A-Z0-9]{4}$/.test(m.id) ? m.id : null;
+    if (id && senders.has(id)) {                    // stesso dispositivo che si riconnette
+      const old = senders.get(id).ws;
+      if (old !== ws) { old.replacedBy = ws; old.close(); }
+    }
+    if (!id || (!senders.has(id) && senders.size >= cfg.maxSources)) {
+      if (senders.size >= cfg.maxSources) return send(ws, { type: 'error', code: 'full' });
+      id = id || genId();
+    }
+    ws.role = 'sender'; ws.id = id;
+    senders.set(id, { ws, name: String(m.name || 'Dispositivo').slice(0, 40), meta: null });
+    send(ws, { type: 'welcome', role: 'sender', id, iceServers: cfg.iceServers, receiverOnline: !!receiver, agent: agents.has(id) });
+    send(receiver, { type: 'sender-joined', id, name: senders.get(id).name, agent: agents.has(id) });
+    return;
+  }
+  if (m.role === 'agent') {
+    const id = String(m.senderId || '').toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(id)) return send(ws, { type: 'error', code: 'bad-id' });
+    const old = agents.get(id);
+    if (old && old !== ws) old.close();
+    ws.role = 'agent'; ws.id = id;
+    agents.set(id, ws);
+    send(ws, { type: 'welcome', role: 'agent', id, senderOnline: senders.has(id) });
+    send(receiver, { type: 'agent', id, connected: true });
+    if (senders.has(id)) send(senders.get(id).ws, { type: 'agent', connected: true });
+  }
+}
+
+function route(ws, m) {
+  if (ws.role === 'sender') {
+    if (m.type === 'signal') send(receiver, { type: 'signal', from: ws.id, data: m.data });
+    else if (m.type === 'input-cap') {            // app Android: riceve lei stessa i tocchi
+      if (m.on && agents.get(ws.id) !== ws) { agents.set(ws.id, ws); send(receiver, { type: 'agent', id: ws.id, connected: true }); }
+      else if (!m.on && agents.get(ws.id) === ws) { agents.delete(ws.id); send(receiver, { type: 'agent', id: ws.id, connected: false }); }
+    }
+    else if (m.type === 'meta') {
+      const s = senders.get(ws.id); if (s) s.meta = m.meta;
+      send(receiver, { type: 'meta', from: ws.id, meta: m.meta });
+    } else if (m.type === 'bye') { ws.bye = true; ws.close(); }
+    return;
+  }
+  if (ws.role === 'receiver') {
+    if (m.type === 'signal' && senders.has(m.to)) send(senders.get(m.to).ws, { type: 'signal', from: 'receiver', data: m.data });
+    else if (m.type === 'input') send(agents.get(m.to), { type: 'input', ev: m.ev });
+    else if (m.type === 'kick' && senders.has(m.to)) { const s = senders.get(m.to).ws; send(s, { type: 'kicked' }); s.bye = true; s.close(); }
+    else if (m.type === 'settings') {
+      for (const k of ['deviceName', 'hotspotSsid', 'hotspotPassword', 'theme', 'holdSeconds'])
+        if (k in (m.settings || {})) cfg[k] = m.settings[k];
+      saveCfg();
+      if ('deviceName' in (m.settings || {})) restartAirplay();
+      info().then(i => send(receiver, { type: 'info', info: i }));
+    }
+  }
+}
+
+function onClose(ws) {
+  if (ws.role === 'receiver' && receiver === ws) {
+    receiver = null;
+    for (const s of senders.values()) send(s.ws, { type: 'receiver-gone' });
+  } else if (ws.role === 'sender') {
+    const s = senders.get(ws.id);
+    if (s && s.ws === ws) {
+      senders.delete(ws.id);
+      send(receiver, { type: 'sender-left', id: ws.id, bye: !!ws.bye });
+    }
+    if (agents.get(ws.id) === ws) agents.delete(ws.id);
+  } else if (ws.role === 'agent' && agents.get(ws.id) === ws) {
+    agents.delete(ws.id);
+    send(receiver, { type: 'agent', id: ws.id, connected: false });
+    if (senders.has(ws.id)) send(senders.get(ws.id).ws, { type: 'agent', connected: false });
+  }
+}
+
+function attachWss(server) {
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
+  wss.on('connection', (ws, req) => {
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+    const local = isLoopback(req.socket.remoteAddress);
+    ws.on('message', (raw) => {
+      let m; try { m = JSON.parse(raw); } catch { return; }
+      if (!ws.role) { if (m.type === 'hello') onHello(ws, m, local); return; }
+      route(ws, m);
+    });
+    ws.on('close', () => onClose(ws));
+    ws.on('error', () => {});
+  });
+  setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.isAlive) { ws.terminate(); continue; }
+      ws.isAlive = false; try { ws.ping(); } catch {}
+    }
+  }, 10000);
+}
+attachWss(httpServer);
+attachWss(httpsServer);
+
+// ---------- AirPlay (iPhone / iPad) tramite UxPlay ----------
+let airplayProc = null, airplayRunning = false, airplayStopping = false;
+function startAirplay() {
+  const a = cfg.airplay || {};
+  if (a.enabled === false) return;
+  const args = ['-n', cfg.deviceName || 'CastBoard', '-nh', '-fs', ...(a.extraArgs || [])];
+  let p;
+  try { p = spawn(a.command || 'uxplay', args, { stdio: 'ignore', windowsHide: false }); }
+  catch { return; }
+  airplayProc = p;
+  p.on('spawn', () => { airplayRunning = true; console.log(`  AirPlay attivo: su iPhone/iPad apri Duplica schermo › ${cfg.deviceName}`); pushInfo(); });
+  p.on('error', (e) => {
+    airplayRunning = false; airplayProc = null;
+    if (e.code === 'ENOENT') { if (a.enabled === true) console.log('  ! UxPlay non trovato: installalo per ricevere da iPhone/iPad (vedi README)'); }
+  });
+  p.on('exit', () => {
+    const was = airplayRunning; airplayRunning = false; airplayProc = null; pushInfo();
+    if (was && !airplayStopping) setTimeout(startAirplay, 3000);
+    airplayStopping = false;
+  });
+}
+function restartAirplay() {
+  if (airplayProc) { airplayStopping = true; airplayProc.once('exit', () => setTimeout(startAirplay, 500)); airplayProc.kill(); }
+  else startAirplay();
+}
+function pushInfo() { if (receiver) info().then(i => send(receiver, { type: 'info', info: i })); }
+process.on('exit', () => { try { airplayProc && airplayProc.kill(); } catch {} });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
+startAirplay();
+
+httpServer.listen(cfg.httpPort, () => {
+  httpsServer.listen(cfg.httpsPort, () => {
+    const p = primary();
+    console.log('\n  CastBoard avviato');
+    console.log(`  Schermata LIM:      http://localhost:${cfg.httpPort}`);
+    console.log(`  Dai dispositivi:    https://${p.ip}:${cfg.httpsPort}/send   (PIN ${PIN})`);
+    console.log(`  Altri indirizzi:    ${lanInterfaces().map(i => i.ip).join(', ') || '-'}\n`);
+  });
+});

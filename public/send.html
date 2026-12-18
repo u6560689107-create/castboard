@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CastBoard – Condividi lo schermo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='17' rx='3' fill='%233b82f6'/%3E%3Cpath d='M6 27a4 4 0 0 1 4-4M6 31a8 8 0 0 1 8-8' stroke='%2393c5fd' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#0b1a3c;--card:#fff;--fg:#1b2a46;--muted:#5d6c88;--accent:#3b82f6;--ok:#16a34a;--warn:#d97706;--err:#dc2626}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:"Segoe UI",Roboto,system-ui,sans-serif;color:var(--fg);
+  background:radial-gradient(ellipse 70% 50% at 30% 20%,rgba(86,146,255,.45),transparent 70%),linear-gradient(160deg,#08173a,#0d2a6b 55%,#071431);
+  display:flex;justify-content:center;padding:2rem 1rem}
+.wrap{width:min(560px,100%)}
+.brand{display:flex;align-items:center;gap:.6rem;color:#eaf1ff;font-weight:700;font-size:1.2rem;margin-bottom:1.2rem}
+.brand svg{width:1.8rem;height:1.8rem}
+.card{background:var(--card);border-radius:14px;padding:1.6rem;box-shadow:0 1rem 3rem rgba(0,10,40,.35);margin-bottom:1rem}
+h1{font-size:1.35rem;margin:0 0 .3rem}
+p{color:var(--muted);line-height:1.5;margin:.3rem 0}
+label{display:grid;gap:.3rem;font-size:.9rem;color:var(--muted);margin-top:.9rem}
+input[type=text],input[inputmode],select{font:inherit;padding:.7rem .8rem;border:1px solid #c7d2e6;border-radius:.55rem;color:var(--fg);background:#fff}
+input.pin{font-size:1.6rem;letter-spacing:.4em;text-align:center;font-variant-numeric:tabular-nums}
+.check{display:flex;align-items:center;gap:.6rem;color:var(--fg);font-size:.95rem}
+.check input{width:1.15rem;height:1.15rem}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.btn{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;margin-top:1.3rem;padding:.95rem;font:inherit;font-weight:600;font-size:1.05rem;border:0;border-radius:.7rem;background:var(--accent);color:#fff;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:default}
+.btn.stop{background:var(--err)}
+a.btn{text-decoration:none}
+.btn.ghost{background:#eef2f9;color:var(--fg);font-weight:500;font-size:.95rem;padding:.75rem}
+.status{display:grid;gap:.55rem;margin-top:.8rem}
+.st{display:flex;align-items:center;gap:.6rem;font-size:.95rem}
+.dot{width:.7rem;height:.7rem;border-radius:50%;background:#cbd5e1;flex:none}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 4px rgba(22,163,74,.15)}
+.dot.warn{background:var(--warn)}
+.dot.err{background:var(--err)}
+video{width:100%;border-radius:.6rem;background:#0b1220;margin-top:1rem;aspect-ratio:16/9;object-fit:contain}
+.err{background:#fef2f2;color:#991b1b;border-radius:.6rem;padding:.8rem 1rem;margin-top:1rem;font-size:.92rem;line-height:1.45}
+.note{background:#eff6ff;color:#1e3a8a;border-radius:.6rem;padding:.8rem 1rem;margin-top:1rem;font-size:.9rem;line-height:1.45}
+details summary{cursor:pointer;font-weight:600}
+pre{background:#0f172a;color:#e2e8f0;border-radius:.5rem;padding:.8rem;font-size:.8rem;white-space:pre-wrap;word-break:break-all;user-select:all}
+.dl{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
+.dl a,.dl button{font:inherit;font-size:.88rem;padding:.55rem .8rem;border-radius:.5rem;background:#eef2f9;color:var(--fg);text-decoration:none;border:0;cursor:pointer}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="17" rx="3" fill="#3b82f6"/><path d="M4 26.5a3.5 3.5 0 0 1 3.5-3.5M4 30.5a7.5 7.5 0 0 1 7.5-7.5" stroke="#93c5fd" stroke-width="2" fill="none" stroke-linecap="round"/></svg>CastBoard</div>
+
+  <!-- Android -->
+  <div class="card" id="android" hidden>
+    <h1>Android: usa l'app CastBoard</h1>
+    <p>L'app trasmette schermo e audio, ti fa comandare il telefono toccando la LIM e continua a trasmettere anche quando lo schermo del telefono si abbassa.</p>
+    <a class="btn" id="openApp" href="#">Apri nell'app CastBoard</a>
+    <a class="btn ghost" id="getApk" href="/app/castboard.apk" download hidden>Scarica l'app (APK)</a>
+    <div class="note" id="noApk" hidden>L'app non è ancora caricata sulla LIM. Chiedi di copiare <b>castboard.apk</b> nella cartella <code>app/</code> del server (vedi README).</div>
+    <p style="font-size:.85rem;margin-top:1rem">Dopo l'installazione, se il pulsante non apre l'app, avviala e tocca <b>Scansiona QR</b> davanti alla LIM. PIN: <b id="pinA"></b></p>
+  </div>
+
+  <!-- iPhone / iPad -->
+  <div class="card" id="ios" hidden>
+    <h1>iPhone e iPad: usa AirPlay</h1>
+    <p>Non serve installare nulla.</p>
+    <div class="note" id="iosSteps">
+      1. Apri il <b>Centro di Controllo</b> (scorri dall'angolo in alto a destra).<br>
+      2. Tocca <b>Duplica schermo</b>.<br>
+      3. Scegli <b id="iosName">la LIM</b>. Immagine e audio vanno sulla LIM.
+    </div>
+    <div class="err" id="iosOff" hidden>Il ricevitore AirPlay non è attivo su questa LIM: va installato UxPlay sul computer della LIM (vedi README).</div>
+    <p style="font-size:.85rem;margin-top:1rem">Per non interrompere la duplicazione imposta <i>Impostazioni › Schermo e luminosità › Blocco automatico › Mai</i> durante la lezione. Con lo schermo bloccato iOS ferma l'immagine, ma l'audio inviato via AirPlay da Musica, Podcast e altre app continua.</p>
+  </div>
+
+  <!-- altri browser non supportati -->
+  <div class="card" id="unsupported" hidden>
+    <h1>Questo browser non può condividere lo schermo</h1>
+    <div class="note">Usa Chrome, Edge, Firefox o Safari su un computer, l'app CastBoard su Android oppure AirPlay su iPhone/iPad.</div>
+  </div>
+
+  <!-- setup -->
+  <div class="card" id="setup">
+    <h1>Condividi sulla LIM</h1>
+    <p>Inserisci il PIN mostrato sulla LIM e scegli cosa trasmettere.</p>
+    <label>PIN<input class="pin" id="pin" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+    <label>Nome visualizzato<input type="text" id="name" maxlength="40" placeholder="Es. PC del docente"></label>
+    <div class="grid2">
+      <label>Qualità<select id="quality">
+        <option value="1080">Nitida – 1080p</option><option value="720">Leggera – 720p</option><option value="1440">Massima – 1440p</option></select></label>
+      <label>Contenuto<select id="hint">
+        <option value="detail">Testo e slide</option><option value="motion">Video e animazioni</option></select></label>
+    </div>
+    <label class="check"><input type="checkbox" id="audio" checked> Trasmetti anche l'audio</label>
+    <label class="check"><input type="checkbox" id="awake" checked> Mantieni attivo il dispositivo durante la condivisione</label>
+    <div class="err" id="err" hidden></div>
+    <button class="btn" id="start"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Avvia condivisione</button>
+  </div>
+
+  <!-- live -->
+  <div class="card" id="live" hidden>
+    <h1>Stai trasmettendo</h1>
+    <div class="status">
+      <div class="st"><span class="dot" id="dLink"></span><span id="tLink">Connessione…</span></div>
+      <div class="st"><span class="dot" id="dAudio"></span><span id="tAudio"></span></div>
+      <div class="st"><span class="dot" id="dTouch"></span><span id="tTouch">Touch dalla LIM: agente non collegato</span></div>
+      <div class="st"><span class="dot" id="dAwake"></span><span id="tAwake"></span></div>
+    </div>
+    <video id="preview" muted playsinline autoplay></video>
+    <button class="btn stop" id="stop">Interrompi condivisione</button>
+  </div>
+
+  <!-- agente -->
+  <div class="card" id="agentCard" hidden>
+    <details id="agentDetails">
+      <summary>Comandare il PC toccando la LIM (e tenerlo sempre attivo)</summary>
+      <p>Il browser non può ricevere i tocchi. Avvia una volta l'agente CastBoard su questo computer: trasforma i tocchi sulla LIM in clic, trascinamenti e scorrimento, e impedisce allo schermo e al PC di andare in standby finché la condivisione è attiva.</p>
+      <p><b>1.</b> Serve Python 3 (python.org). <b>2.</b> Scarica e apri l'avvio rapido per il tuo sistema:</p>
+      <div class="dl">
+        <button id="dlWin">Windows (.bat)</button>
+        <button id="dlMac">macOS (.command)</button>
+        <button id="dlLinux">Linux (.sh)</button>
+        <a href="/agent/cast_agent.py" download>Solo cast_agent.py</a>
+      </div>
+      <p style="margin-top:.8rem">Oppure da terminale:</p>
+      <pre id="cmd"></pre>
+      <p style="font-size:.85rem">Su macOS consenti a Terminale l'accesso in <i>Impostazioni › Privacy e sicurezza › Accessibilità</i>. Per un touch preciso condividi lo <b>schermo intero</b>, non una singola finestra.</p>
+    </details>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const qs = new URLSearchParams(location.search);
+const LS = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+             set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+
+let ws = null, pc = null, stream = null, session = 0, id = LS.get('cb_id', null), ice = [];
+let active = false, candQ = [], wakeLock = null, reconnectT = null, discT = null;
+
+const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+const ua = navigator.userAgent;
+const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/.test(ua);
+if (isIOS || isAndroid || !canShare) {
+  $('#setup').hidden = true;
+  const pin = qs.get('pin') || LS.get('cb_pin', '');
+  fetch('/api/public').then(r => r.json()).catch(() => ({})).then(p => {
+    if (isAndroid) {
+      $('#android').hidden = false;
+      $('#pinA').textContent = pin || '(quello sulla LIM)';
+      $('#openApp').href = `castboard://pair?server=${encodeURIComponent(location.host)}&pin=${encodeURIComponent(pin)}`;
+      $('#getApk').hidden = !p.apk; $('#noApk').hidden = !!p.apk;
+    } else if (isIOS) {
+      $('#ios').hidden = false;
+      $('#iosName').textContent = p.deviceName || 'la LIM';
+      $('#iosOff').hidden = !!p.airplay; $('#iosSteps').hidden = !p.airplay;
+    } else $('#unsupported').hidden = false;
+  });
+}
+
+$('#pin').value = qs.get('pin') || LS.get('cb_pin', '');
+$('#name').value = LS.get('cb_name', '') || guessName();
+$('#quality').value = LS.get('cb_q', '1080');
+$('#hint').value = LS.get('cb_hint', 'detail');
+$('#audio').checked = LS.get('cb_audio', '1') === '1';
+$('#awake').checked = LS.get('cb_awake', '1') === '1';
+
+function guessName() {
+  const ua = navigator.userAgent;
+  if (/Windows/.test(ua)) return 'PC Windows';
+  if (/Mac OS X/.test(ua)) return 'Mac';
+  if (/CrOS/.test(ua)) return 'Chromebook';
+  if (/Linux/.test(ua)) return 'PC Linux';
+  return 'Dispositivo';
+}
+function showErr(t) { const e = $('#err'); e.innerHTML = t; e.hidden = !t; }
+function dot(el, cls, txt) { $('#d' + el).className = 'dot ' + (cls || ''); $('#t' + el).textContent = txt; }
+function wsSend(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+
+// ---------------- avvio ----------------
+$('#start').onclick = async () => {
+  showErr('');
+  const pin = $('#pin').value.trim();
+  if (!/^\d{4,6}$/.test(pin)) return showErr('Inserisci il PIN che vedi sulla LIM.');
+  LS.set('cb_pin', pin); LS.set('cb_name', $('#name').value.trim()); LS.set('cb_q', $('#quality').value);
+  LS.set('cb_hint', $('#hint').value); LS.set('cb_audio', $('#audio').checked ? '1' : '0'); LS.set('cb_awake', $('#awake').checked ? '1' : '0');
+
+  const h = +$('#quality').value, w = Math.round(h * 16 / 9);
+  const wantAudio = $('#audio').checked;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { width: { ideal: w, max: w }, height: { ideal: h, max: h }, frameRate: { ideal: 30, max: 30 } },
+      audio: wantAudio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false } : false,
+      systemAudio: wantAudio ? 'include' : 'exclude',
+      selfBrowserSurface: 'exclude', surfaceSwitching: 'include', monitorTypeSurfaces: 'include', preferCurrentTab: false
+    });
+  } catch (e) {
+    if (e.name === 'NotAllowedError') return showErr('Condivisione annullata.');
+    return showErr('Impossibile avviare la condivisione: ' + e.message);
+  }
+  const vt = stream.getVideoTracks()[0];
+  vt.contentHint = $('#hint').value;
+  vt.addEventListener('ended', () => stop(false));
+  $('#preview').srcObject = stream;
+
+  active = true;
+  $('#setup').hidden = true; $('#live').hidden = false; $('#agentCard').hidden = false;
+  const at = stream.getAudioTracks().length;
+  dot('Audio', at ? 'ok' : (wantAudio ? 'warn' : ''), at ? 'Audio incluso' :
+      (wantAudio ? 'Audio non disponibile: in Chrome spunta «Condividi audio» nella finestra di scelta' : 'Audio disattivato'));
+  if ($('#awake').checked) keepAwake(); else dot('Awake', '', 'Il dispositivo può andare in standby');
+  connect();
+};
+
+$('#stop').onclick = () => stop(false);
+
+function stop(remote) {
+  if (!active) return;
+  active = false;
+  wsSend({ type: 'bye' });
+  clearTimeout(reconnectT); clearTimeout(discT);
+  try { pc && pc.close(); } catch {}
+  pc = null;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  try { ws && ws.close(); } catch {}
+  ws = null;
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  $('#live').hidden = true; $('#setup').hidden = false;
+  if (remote) showErr('La LIM ha chiuso la tua condivisione.');
+}
+
+// ---------------- segnalazione ----------------
+function connect() {
+  clearTimeout(reconnectT);
+  ws = new WebSocket('wss://' + location.host + '/ws');
+  const me = ws;
+  ws.onopen = () => wsSend({ type: 'hello', role: 'sender', pin: LS.get('cb_pin', ''), name: LS.get('cb_name', '') || guessName(), id });
+  ws.onmessage = (e) => onMsg(JSON.parse(e.data));
+  ws.onclose = () => {
+    if (me !== ws || !active) return;
+    dot('Link', 'warn', 'Rete interrotta – riconnessione automatica…');
+    reconnectT = setTimeout(connect, 1500);
+  };
+}
+
+function onMsg(m) {
+  switch (m.type) {
+    case 'welcome':
+      id = m.id; LS.set('cb_id', id); ice = m.iceServers || [];
+      renderAgent(); setAgent(m.agent);
+      if (m.receiverOnline) offer(); else dot('Link', 'warn', 'In attesa che la LIM sia pronta…');
+      break;
+    case 'receiver-ready': offer(); break;
+    case 'receiver-gone': dot('Link', 'warn', 'La LIM non è connessa – in attesa…'); break;
+    case 'signal': onSignal(m.data); break;
+    case 'agent': setAgent(m.connected); break;
+    case 'kicked': stop(true); break;
+    case 'error':
+      if (m.code === 'bad-pin') { stop(false); showErr('PIN errato. Controlla quello mostrato sulla LIM.'); }
+      else if (m.code === 'full') { stop(false); showErr('La LIM sta già mostrando il numero massimo di dispositivi.'); }
+      break;
+  }
+}
+
+// ---------------- WebRTC ----------------
+async function offer() {
+  if (!active || !stream) return;
+  clearTimeout(discT);
+  try { pc && pc.close(); } catch {}
+  session = Date.now(); const my = session; candQ = [];
+  pc = new RTCPeerConnection({ iceServers: ice });
+  const cur = pc;
+  for (const tr of stream.getTracks()) pc.addTrack(tr, stream);
+  pc.onicecandidate = (e) => { if (e.candidate) wsSend({ type: 'signal', data: { session: my, candidate: e.candidate } }); };
+  pc.onconnectionstatechange = () => {
+    if (cur !== pc) return;
+    const s = pc.connectionState;
+    if (s === 'connected') { clearTimeout(discT); dot('Link', 'ok', 'In onda sulla LIM'); tuneBitrate(); sendMeta(); }
+    else if (s === 'connecting') dot('Link', 'warn', 'Connessione alla LIM…');
+    else if (s === 'disconnected') { dot('Link', 'warn', 'Segnale debole – la LIM mantiene l\'ultima immagine…'); discT = setTimeout(() => { if (cur === pc && pc.connectionState !== 'connected') offer(); }, 4000); }
+    else if (s === 'failed') { dot('Link', 'err', 'Connessione persa – nuovo tentativo…'); setTimeout(() => { if (cur === pc) offer(); }, 1000); }
+  };
+  const o = await pc.createOffer();
+  await pc.setLocalDescription(o);
+  wsSend({ type: 'signal', data: { session: my, sdp: pc.localDescription } });
+  dot('Link', 'warn', 'Connessione alla LIM…');
+}
+
+async function onSignal(d) {
+  if (!pc || d.session !== session) return;
+  try {
+    if (d.sdp && d.sdp.type === 'answer') {
+      await pc.setRemoteDescription(d.sdp);
+      for (const c of candQ.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+    } else if (d.candidate) {
+      if (pc.remoteDescription) await pc.addIceCandidate(d.candidate).catch(() => {});
+      else candQ.push(d.candidate);
+    }
+  } catch (e) { console.warn(e); }
+}
+
+async function tuneBitrate() {
+  if (!pc) return;
+  const h = +LS.get('cb_q', '1080');
+  const max = h >= 1440 ? 14e6 : h >= 1080 ? 8e6 : 4e6;
+  for (const s of pc.getSenders()) {
+    if (!s.track || s.track.kind !== 'video') continue;
+    const p = s.getParameters();
+    if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+    p.encodings[0].maxBitrate = max;
+    p.degradationPreference = LS.get('cb_hint', 'detail') === 'motion' ? 'maintain-framerate' : 'maintain-resolution';
+    try { await s.setParameters(p); } catch {}
+  }
+}
+function sendMeta() {
+  const st = stream && stream.getVideoTracks()[0]?.getSettings();
+  if (st) wsSend({ type: 'meta', meta: { surface: st.displaySurface || null, w: st.width, h: st.height } });
+}
+
+// ---------------- dispositivo sempre attivo ----------------
+async function keepAwake() {
+  if (!active || !$('#awake').checked) return;
+  if (!('wakeLock' in navigator)) { dot('Awake', 'warn', 'Usa l\'agente per tenere acceso lo schermo'); return; }
+  if (document.visibilityState !== 'visible') return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    dot('Awake', 'ok', 'Schermo tenuto acceso dalla pagina');
+    wakeLock.addEventListener('release', () => { wakeLock = null; if (active && !agentOn) dot('Awake', 'warn', 'Pagina in secondo piano: avvia l\'agente per evitare lo standby'); });
+  } catch { dot('Awake', 'warn', 'Avvia l\'agente per evitare lo standby'); }
+}
+document.addEventListener('visibilitychange', keepAwake);
+
+// ---------------- agente ----------------
+let agentOn = false;
+function setAgent(on) {
+  agentOn = !!on;
+  dot('Touch', on ? 'ok' : '', on ? 'Touch dalla LIM attivo' : 'Touch dalla LIM: agente non collegato');
+  if (on) dot('Awake', 'ok', 'Standby bloccato dall\'agente');
+  else if (active) keepAwake();
+}
+function agentArgs() { return `--server https://${location.host} --pin ${LS.get('cb_pin', '')} --id ${id}`; }
+function renderAgent() {
+  $('#cmd').textContent = `pip install websockets pynput screeninfo\npython cast_agent.py ${agentArgs()}`;
+}
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+const base = () => `https://${location.host}`;
+$('#dlWin').onclick = () => download('avvia_agente_castboard.bat', [
+  '@echo off', 'title CastBoard agente', 'cd /d "%~dp0"',
+  `if not exist cast_agent.py curl -k -s -o cast_agent.py ${base()}/agent/cast_agent.py`,
+  'set PY=python', 'where py >nul 2>nul && set PY=py',
+  '%PY% -m pip install --quiet --disable-pip-version-check websockets pynput screeninfo',
+  `%PY% cast_agent.py ${agentArgs()}`, 'pause', ''].join('\r\n'));
+const sh = () => ['#!/bin/bash', 'cd "$(dirname "$0")"',
+  `[ -f cast_agent.py ] || curl -k -s -o cast_agent.py ${base()}/agent/cast_agent.py`,
+  'python3 -m pip install --quiet --user websockets pynput screeninfo 2>/dev/null || python3 -m pip install --quiet --break-system-packages websockets pynput screeninfo',
+  `python3 cast_agent.py ${agentArgs()}`, ''].join('\n');
+$('#dlMac').onclick = () => download('avvia_agente_castboard.command', sh());
+$('#dlLinux').onclick = () => download('avvia_agente_castboard.sh', sh());
+
+window.addEventListener('beforeunload', () => { if (active) wsSend({ type: 'bye' }); });
+</script>
+</body>
+</html>

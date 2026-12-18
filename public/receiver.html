@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>CastBoard – Ricevitore</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='17' rx='3' fill='%233b82f6'/%3E%3Cpath d='M6 27a4 4 0 0 1 4-4M6 31a8 8 0 0 1 8-8' stroke='%2393c5fd' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:radial-gradient(ellipse 55% 60% at 32% 48%,rgba(86,146,255,.55),transparent 70%),
+       radial-gradient(ellipse 45% 50% at 78% 58%,rgba(140,180,255,.35),transparent 70%),
+       linear-gradient(160deg,#08173a 0%,#0d2a6b 52%,#071431 100%);
+  --fg:#eaf1ff; --muted:#a9bbe0; --card:rgba(232,240,255,.90); --card-fg:#22314f; --card-muted:#5a6a8a;
+  --accent:#3b82f6; --accent2:#60a5fa; --link:#2f6fe0; --shadow:0 1.2rem 3rem rgba(0,10,40,.45);
+}
+body.theme2{
+  --bg:radial-gradient(ellipse 60% 60% at 30% 40%,rgba(255,255,255,.9),transparent 70%),
+       linear-gradient(160deg,#dfe8f6 0%,#c5d6f0 55%,#e8eef8 100%);
+  --fg:#1b2a46; --muted:#4d5f82; --card:rgba(255,255,255,.92); --card-fg:#1b2a46; --card-muted:#5d6c88;
+  --shadow:0 1rem 2.6rem rgba(40,70,130,.18);
+}
+*{box-sizing:border-box}
+html{font-size:clamp(13px,1.02vw,30px)}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font-family:"Segoe UI",Roboto,"Helvetica Neue",system-ui,sans-serif;background:var(--bg);color:var(--fg);
+  user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+[hidden]{display:none!important}
+
+/* ---------- home ---------- */
+#home{position:absolute;inset:0;display:flex;flex-direction:column;padding:1.6rem 4.5rem 3rem}
+.topbar{display:flex;align-items:center;gap:3rem;height:3rem;font-size:1rem}
+.logo{display:flex;align-items:center;gap:.55rem;font-weight:700;font-size:1.25rem;letter-spacing:.01em;margin-right:auto}
+.logo svg{width:1.9rem;height:1.9rem}
+.topbar .meta{color:var(--fg);opacity:.92;font-variant-numeric:tabular-nums}
+.topbar .meta b{font-weight:500;color:var(--muted);margin-right:.4rem}
+.tb-btn{display:flex;align-items:center;gap:.45rem;background:none;border:0;padding:.5rem .3rem;font-size:1rem;border-radius:.5rem}
+.tb-btn:hover{background:rgba(255,255,255,.08)}
+.tb-btn svg{width:1.2rem;height:1.2rem}
+.radio{width:1.05rem;height:1.05rem;border-radius:50%;border:2px solid currentColor;display:inline-grid;place-items:center}
+.radio i{width:.5rem;height:.5rem;border-radius:50%;background:currentColor;opacity:0}
+body.theme2 .radio i{opacity:1}
+
+.cards{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.55fr);gap:2.6rem;margin-top:3.2rem;min-height:0}
+.card{background:var(--card);color:var(--card-fg);border-radius:.9rem;box-shadow:var(--shadow);backdrop-filter:blur(14px);min-height:0}
+.card.left{display:flex;flex-direction:column;align-items:center;padding:2.6rem 2rem 2rem}
+.card.left .head{align-self:stretch;padding-left:.6rem}
+.card h2{font-size:1.45rem;font-weight:600;margin:0 0 .7rem;color:var(--card-fg)}
+.kv{font-size:.95rem;line-height:1.55;color:var(--card-muted)}
+.kv span{color:var(--link)}
+.pin{margin-top:.6rem;display:flex;align-items:baseline;gap:.6rem;color:var(--card-muted);font-size:.95rem}
+.pin strong{font-size:2rem;letter-spacing:.28em;color:var(--card-fg);font-variant-numeric:tabular-nums}
+.qr{margin-top:1.1rem;background:#fff;border-radius:.7rem;padding:.8rem;box-shadow:0 .3rem 1.2rem rgba(30,60,120,.12);
+  width:min(15rem,80%);aspect-ratio:1;display:grid;place-items:center}
+.qr img{width:100%;height:100%;image-rendering:pixelated}
+.caption{margin-top:1rem;font-size:.9rem;text-align:center;color:var(--card-muted);line-height:1.4}
+.platforms{margin-top:auto;padding-top:1rem;display:grid;gap:.35rem;width:100%;font-size:.82rem;color:var(--card-muted)}
+.pf{display:flex;justify-content:space-between;gap:.6rem;border-top:1px solid rgba(90,106,138,.18);padding-top:.35rem}
+.pf b{color:var(--card-fg);font-weight:600}
+.pf.off{opacity:.55}
+.caption code{display:block;font-family:inherit;color:var(--link);font-size:.85rem;margin-top:.25rem;user-select:text}
+
+.card.right{display:grid;grid-template-rows:minmax(0,1fr) auto;padding:2rem 2.6rem 2rem;gap:1.2rem}
+.illus{display:grid;place-items:center;min-height:0}
+.illus svg{width:100%;height:100%;max-height:100%}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:1.4rem}
+.step{display:flex;gap:.8rem;align-items:flex-start;font-size:.95rem;line-height:1.4;color:var(--card-muted)}
+.step .n{flex:none;width:1.9rem;height:1.9rem;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:.95rem}
+.step b{color:var(--card-fg);display:block;margin-bottom:.15rem;font-weight:600}
+.step span.hl{color:var(--link);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.footer-note{position:absolute;left:4.5rem;bottom:.9rem;font-size:.8rem;color:var(--muted)}
+
+/* ---------- casting ---------- */
+#cast{position:absolute;inset:0;background:#000}
+#grid{position:absolute;inset:0;display:grid;gap:4px;background:#000}
+#grid.n1{grid-template:1fr/1fr}
+#grid.n2{grid-template:1fr/1fr 1fr}
+#grid.n3,#grid.n4{grid-template:1fr 1fr/1fr 1fr}
+#grid.solo{grid-template:1fr/1fr}
+#grid.solo .tile:not(.is-solo){display:none}
+.tile{position:relative;background:#05070c;overflow:hidden;min-width:0;min-height:0}
+.tile video,.tile canvas.freeze{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent}
+.tile canvas.freeze{display:none}
+.tile.frozen canvas.freeze{display:block}
+.tile .surface{position:absolute;inset:0;touch-action:none}
+.tile .waiting{position:absolute;inset:0;display:grid;place-items:center;color:#9fb3d9;font-size:1.2rem;pointer-events:none}
+.tile.has-video .waiting{display:none}
+.spinner{width:2.6rem;height:2.6rem;border-radius:50%;border:.3rem solid rgba(255,255,255,.15);border-top-color:var(--accent2);animation:spin 1s linear infinite;margin:0 auto 1rem}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tile .status{position:absolute;left:50%;top:1rem;transform:translateX(-50%);background:rgba(15,23,42,.82);color:#fde68a;
+  padding:.5rem 1rem;border-radius:2rem;font-size:.9rem;display:none;pointer-events:none;white-space:nowrap}
+.tile .status.on{display:block}
+.handle{position:absolute;top:.6rem;right:.6rem;width:2.8rem;height:2.8rem;border-radius:50%;border:0;
+  background:rgba(15,23,42,.45);color:#fff;display:grid;place-items:center;opacity:.55;z-index:3}
+.handle:hover,.handle:focus{opacity:1}
+.handle svg{width:1.3rem;height:1.3rem}
+.tbar{position:absolute;top:.6rem;right:4rem;display:none;align-items:center;gap:.4rem;background:rgba(15,23,42,.86);
+  color:#e5edff;padding:.35rem .4rem .35rem 1rem;border-radius:2rem;z-index:3;font-size:.95rem;box-shadow:0 .4rem 1.4rem rgba(0,0,0,.4)}
+.tile.bar-open .tbar{display:flex}
+.tbar .name{font-weight:600;margin-right:.4rem;max-width:14rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{font-size:.78rem;padding:.2rem .6rem;border-radius:1rem;background:rgba(255,255,255,.12);color:#cbd5e1;white-space:nowrap}
+.badge.on{background:rgba(34,197,94,.22);color:#86efac}
+.tbar button{background:rgba(255,255,255,.08);border:0;border-radius:1.4rem;height:2.6rem;min-width:2.6rem;padding:0 .8rem;display:flex;align-items:center;gap:.35rem}
+.tbar button:hover{background:rgba(255,255,255,.18)}
+.tbar button.danger.armed{background:#dc2626}
+.tbar svg{width:1.15rem;height:1.15rem}
+.tag{position:absolute;left:.7rem;bottom:.6rem;font-size:.85rem;color:#fff;background:rgba(15,23,42,.55);padding:.25rem .7rem;border-radius:1rem;pointer-events:none;opacity:.85}
+#cast.idle{cursor:none}
+#cast.idle .handle{opacity:.15}
+
+/* ---------- overlay ---------- */
+#toast{position:fixed;left:50%;bottom:2rem;transform:translateX(-50%) translateY(1rem);background:rgba(15,23,42,.92);color:#fff;
+  padding:.8rem 1.4rem;border-radius:.8rem;font-size:1rem;opacity:0;transition:.25s;pointer-events:none;z-index:50;max-width:80vw;text-align:center}
+#toast.on{opacity:1;transform:translateX(-50%)}
+#audioHint{position:fixed;right:1.2rem;bottom:1.2rem;z-index:40;background:rgba(59,130,246,.95);color:#fff;border:0;border-radius:2rem;
+  padding:.8rem 1.3rem;font-size:1rem;display:flex;align-items:center;gap:.5rem;box-shadow:0 .5rem 1.5rem rgba(0,0,0,.35)}
+#blocked{position:fixed;inset:0;display:grid;place-items:center;background:rgba(5,10,25,.85);z-index:60;color:#fff;text-align:center;font-size:1.2rem;padding:2rem}
+dialog{border:0;border-radius:1rem;padding:0;width:min(34rem,90vw);background:var(--card);color:var(--card-fg);box-shadow:var(--shadow)}
+dialog::backdrop{background:rgba(5,10,30,.55);backdrop-filter:blur(3px)}
+dialog form{padding:1.8rem 2rem;display:grid;gap:1rem}
+dialog h3{margin:0 0 .3rem;font-size:1.3rem}
+dialog label{display:grid;gap:.3rem;font-size:.9rem;color:var(--card-muted)}
+dialog input,dialog select{font:inherit;padding:.65rem .8rem;border-radius:.55rem;border:1px solid #c7d2e6;background:#fff;color:#1b2a46}
+.row{display:flex;gap:.8rem;justify-content:flex-end;margin-top:.6rem}
+.btn{border:0;border-radius:.6rem;padding:.7rem 1.3rem;background:#e2e8f4;color:#1b2a46}
+.btn.primary{background:var(--accent);color:#fff}
+.small{font-size:.8rem;color:var(--card-muted);line-height:1.4}
+</style>
+</head>
+<body>
+
+<!-- =============== HOME =============== -->
+<div id="home">
+  <header class="topbar">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="17" rx="3" fill="#3b82f6"/><rect x="6" y="8" width="20" height="11" rx="1.5" fill="#93c5fd" opacity=".45"/><path d="M4 26.5a3.5 3.5 0 0 1 3.5-3.5M4 30.5a7.5 7.5 0 0 1 7.5-7.5" stroke="#93c5fd" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+      CastBoard
+    </div>
+    <div class="meta"><b>IP</b><span id="ip">–</span></div>
+    <div class="meta"><b>MAC</b><span id="mac">–</span></div>
+    <button class="tb-btn" id="btnSettings"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>Impostazioni</button>
+    <button class="tb-btn" id="btnTheme"><span class="radio"><i></i></span>Tema 2</button>
+    <button class="tb-btn" id="btnFull" title="Schermo intero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </header>
+
+  <main class="cards">
+    <section class="card left">
+      <div class="head">
+        <h2>Trasmissione wireless</h2>
+        <div class="kv" id="kvNet"></div>
+        <div class="kv">Nome dispositivo: <span id="devName">–</span></div>
+        <div class="pin">PIN <strong id="pin">––––</strong></div>
+      </div>
+      <div class="qr"><img id="qr" alt="Codice QR per condividere lo schermo"></div>
+      <div class="caption">Scansiona il codice QR per condividere lo schermo<code id="url"></code></div>
+      <div class="platforms">
+        <div class="pf"><b>PC</b> browser</div>
+        <div class="pf"><b>Android</b> app CastBoard</div>
+        <div class="pf" id="pfIos"><b>iPhone / iPad</b> <span id="iosHow">Duplica schermo</span></div>
+      </div>
+    </section>
+
+    <section class="card right">
+      <div class="illus">
+        <svg viewBox="0 0 900 470" role="img" aria-label="Più dispositivi che trasmettono sulla LIM">
+          <defs>
+            <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7aa7d9"/><stop offset="1" stop-color="#d8e6f5"/></linearGradient>
+            <linearGradient id="gSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d5f8f"/><stop offset="1" stop-color="#173c63"/></linearGradient>
+            <linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity=".45"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></linearGradient>
+            <linearGradient id="gDusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5d8a"/><stop offset="1" stop-color="#e9b98a"/></linearGradient>
+            <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0b1f45" flood-opacity=".25"/></filter>
+          </defs>
+          <!-- display -->
+          <g filter="url(#sh)">
+            <rect x="120" y="20" width="660" height="370" rx="10" fill="#1d2433"/>
+            <rect x="130" y="30" width="640" height="350" rx="4" fill="#fff"/>
+          </g>
+          <!-- tile 1: dashboard -->
+          <rect x="132" y="32" width="317" height="173" fill="#f6f8fc"/>
+          <rect x="132" y="32" width="58" height="173" fill="#eef2f9"/>
+          <circle cx="161" cy="55" r="11" fill="#c9d6ea"/>
+          <g fill="#c9d6ea"><rect x="145" y="80" width="32" height="5" rx="2"/><rect x="145" y="95" width="28" height="5" rx="2"/><rect x="145" y="110" width="32" height="5" rx="2"/><rect x="145" y="125" width="24" height="5" rx="2"/></g>
+          <g font-family="Segoe UI,Roboto,sans-serif" font-weight="700" fill="#22314f" font-size="15"><text x="215" y="62">€1,550</text><text x="300" y="62">26</text><text x="380" y="62">359</text></g>
+          <path d="M205 185 C235 180 245 160 265 150 S300 95 320 120 340 175 360 160 395 105 440 120 L440 200 L205 200Z" fill="url(#gArea)"/>
+          <path d="M205 185 C235 180 245 160 265 150 S300 95 320 120 340 175 360 160 395 105 440 120" fill="none" stroke="#3b82f6" stroke-width="2.5"/>
+          <!-- tile 2: landscape -->
+          <rect x="451" y="32" width="317" height="173" fill="url(#gSky)"/>
+          <path d="M451 140 L520 80 L560 110 L610 60 L680 120 L720 95 L768 130 L768 205 L451 205Z" fill="#2c4766"/>
+          <path d="M451 160 L768 150 L768 205 L451 205Z" fill="url(#gSea)"/>
+          <ellipse cx="600" cy="158" rx="140" ry="10" fill="#e8f0fa" opacity=".55"/>
+          <!-- tile 3: town -->
+          <rect x="132" y="207" width="317" height="171" fill="url(#gDusk)"/>
+          <g fill="#f2efe8"><rect x="160" y="270" width="30" height="40"/><rect x="195" y="260" width="40" height="50"/><rect x="240" y="275" width="28" height="35"/><rect x="290" y="245" width="26" height="65"/><rect x="330" y="268" width="50" height="42"/><rect x="390" y="262" width="34" height="48"/></g>
+          <rect x="132" y="310" width="317" height="68" fill="#1f3a5c"/>
+          <g fill="#fff" opacity=".8"><path d="M170 330 l20 0 -4 8 -12 0z"/><path d="M240 340 l26 0 -5 9 -16 0z"/><path d="M330 328 l18 0 -4 7 -10 0z"/></g>
+          <!-- tile 4: revenue -->
+          <rect x="451" y="207" width="317" height="171" fill="#f6f8fc"/>
+          <text x="468" y="232" font-family="Segoe UI,Roboto,sans-serif" font-size="12" font-weight="600" fill="#22314f">Statistiche</text>
+          <path d="M468 300 q20 -30 40 -5 t40 0 40 -8 40 5 40 -20" fill="none" stroke="#3b82f6" stroke-width="2.5"/>
+          <circle cx="720" cy="285" r="28" fill="none" stroke="#e5e9f2" stroke-width="7"/>
+          <circle cx="720" cy="285" r="28" fill="none" stroke="#ef4444" stroke-width="7" stroke-dasharray="130 200" transform="rotate(-90 720 285)"/>
+          <g fill="#e1e7f2"><rect x="468" y="330" width="90" height="36" rx="5"/><rect x="568" y="330" width="90" height="36" rx="5"/></g>
+          <!-- stand -->
+          <rect x="430" y="390" width="40" height="18" fill="#1d2433"/>
+          <!-- tablet -->
+          <g filter="url(#sh)"><rect x="40" y="300" width="170" height="120" rx="10" fill="#1d2433"/><rect x="48" y="308" width="154" height="104" rx="4" fill="#f6f8fc"/>
+          <path d="M58 395 C80 390 90 360 110 365 S140 340 190 350" fill="none" stroke="#3b82f6" stroke-width="2"/></g>
+          <!-- phone -->
+          <g filter="url(#sh)"><rect x="225" y="345" width="62" height="110" rx="10" fill="#1d2433"/><rect x="230" y="352" width="52" height="96" rx="5" fill="url(#gDusk)"/></g>
+          <!-- dongle -->
+          <ellipse cx="610" cy="430" rx="34" ry="11" fill="#1d2433"/><ellipse cx="610" cy="426" rx="28" ry="8" fill="#323b4e"/>
+          <path d="M640 430 C680 440 690 440 700 438" stroke="#1d2433" stroke-width="3" fill="none"/>
+          <!-- laptop -->
+          <g filter="url(#sh)"><rect x="690" y="300" width="190" height="125" rx="8" fill="#1d2433"/><rect x="698" y="308" width="174" height="109" rx="3" fill="url(#gSky)"/>
+          <path d="M698 380 L740 345 L770 365 L800 335 L840 370 L872 355 L872 417 L698 417Z" fill="#2c4766"/>
+          <path d="M670 425 L900 425 L888 440 L682 440Z" fill="#c6ccd8"/></g>
+          <!-- waves -->
+          <g fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" opacity=".8">
+            <path d="M300 395 a18 18 0 0 1 18 -18"/><path d="M300 405 a30 30 0 0 1 30 -30"/>
+            <path d="M675 305 a18 18 0 0 0 -18 -18"/><path d="M685 305 a30 30 0 0 0 -30 -30"/>
+          </g>
+        </svg>
+      </div>
+      <div class="steps">
+        <div class="step"><div class="n">1</div><div><b>Collegati alla rete</b><span id="stepNet">Usa la stessa Wi-Fi della LIM</span></div></div>
+        <div class="step"><div class="n">2</div><div><b>Apri la pagina di invio</b>Scansiona il QR con il telefono o il PC, oppure vai su <span class="hl" id="stepUrl"></span></div></div>
+        <div class="step"><div class="n">3</div><div><b>Inserisci il PIN e condividi</b>Schermo e audio, fino a <span id="stepMax">4</span> dispositivi insieme. Tocca la LIM per comandare PC e telefoni Android.</div></div>
+      </div>
+    </section>
+  </main>
+  <div class="footer-note" id="footer"></div>
+</div>
+
+<!-- =============== CASTING =============== -->
+<div id="cast" hidden><div id="grid"></div></div>
+
+<template id="tplTile">
+  <div class="tile">
+    <video playsinline autoplay muted></video>
+    <canvas class="freeze"></canvas>
+    <div class="waiting"><div><div class="spinner"></div><span class="wtext">Connessione in corso…</span></div></div>
+    <div class="surface"></div>
+    <div class="status"></div>
+    <div class="tag"></div>
+    <button class="handle" aria-label="Opzioni"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+    <div class="tbar">
+      <span class="name"></span>
+      <span class="badge touch">Touch spento</span>
+      <button class="b-mute" title="Audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span>Audio</span></button>
+      <button class="b-max" title="Ingrandisci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Solo</span></button>
+      <button class="b-close danger" title="Chiudi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Chiudi</span></button>
+    </div>
+  </div>
+</template>
+
+<button id="audioHint" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>Tocca per attivare l'audio</button>
+<div id="toast"></div>
+<div id="blocked" hidden></div>
+
+<dialog id="dlg">
+  <form method="dialog" id="frm">
+    <h3>Impostazioni</h3>
+    <label>Nome dispositivo<input name="deviceName" maxlength="40"></label>
+    <label>Nome rete / hotspot (facoltativo)<input name="hotspotSsid" maxlength="64"></label>
+    <label>Password rete (facoltativa)<input name="hotspotPassword" maxlength="64"></label>
+    <label>Tieni l'ultima immagine se un dispositivo si disconnette
+      <select name="holdSeconds"><option value="30">30 secondi</option><option value="120">2 minuti</option><option value="600">10 minuti</option><option value="3600">1 ora</option></select></label>
+    <p class="small">La rete e la password sono solo mostrate sullo schermo: l'hotspot si configura nel sistema operativo della LIM.</p>
+    <div class="row"><button class="btn" value="cancel">Annulla</button><button class="btn primary" value="ok">Salva</button></div>
+  </form>
+</dialog>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+let ws, info = null, ice = [], blocked = false, audioUnlocked = false;
+const tiles = new Map();
+
+// ---------------- WebSocket ----------------
+function wsSend(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onopen = () => wsSend({ type: 'hello', role: 'receiver' });
+  ws.onmessage = (e) => onMsg(JSON.parse(e.data));
+  ws.onclose = () => { if (!blocked) setTimeout(connect, 1500); };
+}
+
+function onMsg(m) {
+  switch (m.type) {
+    case 'welcome':
+      info = m.info; ice = m.iceServers || []; renderInfo();
+      for (const s of m.senders) { const t = ensureTile(s.id, s.name); setAgent(t, s.agent); setMeta(t, s.meta); }
+      break;
+    case 'info': info = m.info; renderInfo(); break;
+    case 'sender-joined': {
+      const t = ensureTile(m.id, m.name); setAgent(t, m.agent);
+      clearTimeout(t.removeTimer); t.removeTimer = null; t.lost = false;
+      if (!t.el.classList.contains('has-video')) setWaiting(t, 'Connessione in corso…');
+      break;
+    }
+    case 'sender-left': {
+      const t = tiles.get(m.id); if (!t) break;
+      if (m.bye) removeTile(t); else markLost(t);
+      break;
+    }
+    case 'signal': handleSignal(m.from, m.data); break;
+    case 'meta': { const t = tiles.get(m.from); if (t) setMeta(t, m.meta); break; }
+    case 'agent': { const t = tiles.get(m.id); if (t) setAgent(t, m.connected); break; }
+    case 'replaced':
+      blocked = true; showBlocked('Questa schermata è stata aperta su un altro ricevitore.<br>Ricarica la pagina per riprenderla.'); break;
+    case 'error':
+      if (m.code === 'remote-receiver-disabled') { blocked = true; showBlocked('Apri il ricevitore sul computer della LIM (http://localhost:8080)<br>oppure imposta "allowRemoteReceiver": true in config.json.'); }
+      break;
+  }
+}
+
+function showBlocked(html) { const b = $('#blocked'); b.innerHTML = html; b.hidden = false; }
+
+// ---------------- home ----------------
+function renderInfo() {
+  if (!info) return;
+  $('#ip').textContent = info.ip;
+  $('#mac').textContent = info.mac;
+  $('#devName').textContent = info.deviceName;
+  $('#pin').textContent = info.pin;
+  $('#qr').src = info.qr;
+  $('#url').textContent = info.shortUrl;
+  $('#stepUrl').textContent = info.shortUrl;
+  $('#stepMax').textContent = info.maxSources;
+  const net = $('#kvNet'); net.innerHTML = '';
+  if (info.hotspotSsid) {
+    net.innerHTML = `Hotspot: <span></span><br>Password: <span></span>`;
+    const sp = net.querySelectorAll('span'); sp[0].textContent = info.hotspotSsid; sp[1].textContent = info.hotspotPassword || '—';
+    $('#stepNet').textContent = 'Rete «' + info.hotspotSsid + '»' + (info.hotspotPassword ? ', password ' + info.hotspotPassword : '');
+  } else {
+    net.textContent = 'Rete: la stessa Wi-Fi o LAN della LIM';
+    $('#stepNet').textContent = 'Usa la stessa Wi-Fi o rete della LIM';
+  }
+  $('#pfIos').classList.toggle('off', !info.airplay);
+  $('#iosHow').textContent = info.airplay ? 'Duplica schermo › ' + info.deviceName : 'AirPlay non attivo';
+  $('#footer').textContent = info.ips.length > 1 ? 'Altri indirizzi: ' + info.ips.slice(1).join(' · ') : '';
+  document.body.classList.toggle('theme2', +info.theme === 2);
+}
+
+$('#btnTheme').onclick = () => {
+  const t = document.body.classList.toggle('theme2') ? 2 : 1;
+  wsSend({ type: 'settings', settings: { theme: t } });
+};
+$('#btnFull').onclick = toggleFull;
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+}
+$('#btnSettings').onclick = () => {
+  const f = $('#frm');
+  f.deviceName.value = info?.deviceName || '';
+  f.hotspotSsid.value = info?.hotspotSsid || '';
+  f.hotspotPassword.value = info?.hotspotPassword || '';
+  f.holdSeconds.value = String(info?.holdSeconds || 120);
+  $('#dlg').showModal();
+};
+$('#dlg').addEventListener('close', () => {
+  if ($('#dlg').returnValue !== 'ok') return;
+  const f = $('#frm');
+  wsSend({ type: 'settings', settings: { deviceName: f.deviceName.value.trim() || 'CastBoard',
+    hotspotSsid: f.hotspotSsid.value.trim(), hotspotPassword: f.hotspotPassword.value, holdSeconds: +f.holdSeconds.value } });
+});
+
+// ---------------- tiles ----------------
+function layout() {
+  const n = tiles.size, g = $('#grid');
+  $('#home').hidden = n > 0; $('#cast').hidden = n === 0;
+  const solo = [...tiles.values()].find(t => t.solo);
+  g.className = solo ? 'solo' : 'n' + Math.min(n, 4);
+  for (const t of tiles.values()) t.el.classList.toggle('is-solo', !!t.solo);
+}
+
+function ensureTile(id, name) {
+  let t = tiles.get(id);
+  if (t) { if (name) { t.name = name; $('.name', t.el).textContent = name; $('.tag', t.el).textContent = name; } return t; }
+  const el = $('#tplTile').content.firstElementChild.cloneNode(true);
+  t = { id, name: name || 'Dispositivo', el, video: $('video', el), canvas: $('canvas', el), surface: $('.surface', el),
+        pc: null, session: null, queue: [], agent: false, userMuted: false, solo: false, lost: false, frozen: false };
+  $('.name', el).textContent = t.name; $('.tag', el).textContent = t.name;
+  tiles.set(id, t);
+  $('#grid').appendChild(el);
+  wireTile(t); wireTouch(t); layout();
+  return t;
+}
+
+function removeTile(t) {
+  clearTimeout(t.removeTimer);
+  try { t.pc && t.pc.close(); } catch {}
+  t.video.srcObject = null;
+  t.el.remove(); tiles.delete(t.id); layout();
+}
+
+function setWaiting(t, txt) { $('.wtext', t.el).textContent = txt; }
+function setStatus(t, txt) { const s = $('.status', t.el); s.textContent = txt || ''; s.classList.toggle('on', !!txt); }
+function setAgent(t, on) {
+  t.agent = !!on; const b = $('.touch', t.el);
+  b.textContent = on ? 'Touch attivo' : 'Touch spento'; b.classList.toggle('on', !!on);
+}
+function setMeta(t, meta) {
+  t.meta = meta;
+  if (meta && meta.surface && meta.surface !== 'monitor' && t.agent)
+    toast(`${t.name} condivide una finestra: per il touch preciso condividi lo schermo intero`);
+}
+
+function wireTile(t) {
+  const el = t.el;
+  let hideTimer;
+  $('.handle', el).onclick = (e) => {
+    e.stopPropagation();
+    el.classList.toggle('bar-open');
+    clearTimeout(hideTimer); hideTimer = setTimeout(() => el.classList.remove('bar-open'), 6000);
+  };
+  $('.b-mute', el).onclick = () => { t.userMuted = !t.userMuted; applyMute(t); };
+  $('.b-max', el).onclick = () => {
+    const was = t.solo; for (const x of tiles.values()) x.solo = false; t.solo = !was; layout();
+    $('.b-max span', el).textContent = t.solo ? 'Griglia' : 'Solo';
+  };
+  const close = $('.b-close', el);
+  close.onclick = () => {
+    if (!close.classList.contains('armed')) {
+      close.classList.add('armed'); $('span', close).textContent = 'Conferma';
+      setTimeout(() => { close.classList.remove('armed'); $('span', close).textContent = 'Chiudi'; }, 3000);
+      return;
+    }
+    wsSend({ type: 'kick', to: t.id }); removeTile(t);
+  };
+  // primo fotogramma di un nuovo flusso: togli il fermo immagine
+  const onFrame = () => {
+    t.lastFrame = performance.now();
+    if (t.video.videoWidth) t.el.classList.add('has-video');
+    if (t.frozen && t.pc && t.pc.connectionState === 'connected' && !t.lost) unfreeze(t);
+    if (t.video.requestVideoFrameCallback) t.video.requestVideoFrameCallback(onFrame);
+  };
+  if (t.video.requestVideoFrameCallback) t.video.requestVideoFrameCallback(onFrame);
+  else t.video.addEventListener('timeupdate', onFrame);
+}
+
+function applyMute(t) {
+  t.video.muted = t.userMuted || !audioUnlocked;
+  if (t.gain) t.gain.gain.value = (t.userMuted || !audioUnlocked) ? 0 : 1;
+  const w = $('.b-mute .w', t.el); if (w) w.style.opacity = t.userMuted ? 0 : 1;
+  $('.b-mute span', t.el).textContent = t.userMuted ? 'Muto' : 'Audio';
+}
+
+function playVideo(t) {
+  t.video.muted = t.userMuted || !audioUnlocked;
+  const p = t.video.play();
+  if (p) p.catch(() => { t.video.muted = true; t.video.play().catch(() => {}); });
+  const hasAudio = t.video.srcObject && t.video.srcObject.getAudioTracks().length > 0;
+  if (hasAudio && !audioUnlocked) tryUnlockAudio(t);
+}
+function tryUnlockAudio(t) {
+  t.video.muted = t.userMuted;
+  t.video.play().then(() => { audioUnlocked = true; $('#audioHint').hidden = true; })
+    .catch(() => { t.video.muted = true; t.video.play().catch(() => {}); $('#audioHint').hidden = false; });
+}
+function unlockAll() {
+  if (audioUnlocked) return;
+  audioUnlocked = true; $('#audioHint').hidden = true;
+  if (actx && actx.state !== 'running') actx.resume().catch(() => {});
+  for (const t of tiles.values()) { applyMute(t); t.video.play().catch(() => {}); }
+}
+document.addEventListener('pointerdown', unlockAll, true);
+document.addEventListener('keydown', unlockAll, true);
+$('#audioHint').onclick = unlockAll;
+
+// ---------------- fermo immagine: la LIM non diventa mai nera ----------------
+function snapshot(t) {
+  const v = t.video;
+  if (t.frozen || v.readyState < 2 || !v.videoWidth) return;
+  const s = Math.min(1, 1920 / v.videoWidth);
+  const w = Math.round(v.videoWidth * s), h = Math.round(v.videoHeight * s);
+  if (t.canvas.width !== w || t.canvas.height !== h) { t.canvas.width = w; t.canvas.height = h; }
+  try { t.canvas.getContext('2d').drawImage(v, 0, 0, w, h); t.hasSnap = true; } catch {}
+}
+setInterval(() => { for (const t of tiles.values()) snapshot(t); }, 2000);
+function freeze(t, msg) {
+  snapshot(t);
+  if (t.hasSnap) t.frozen = true, t.el.classList.add('frozen');
+  setStatus(t, msg);
+}
+function unfreeze(t) { t.frozen = false; t.el.classList.remove('frozen'); setStatus(t, ''); }
+function markLost(t) {
+  t.lost = true;
+  freeze(t, 'Dispositivo non raggiungibile – mostro l\'ultima immagine, in attesa che si riconnetta');
+  clearTimeout(t.removeTimer);
+  t.removeTimer = setTimeout(() => removeTile(t), (info?.holdSeconds || 120) * 1000);
+}
+
+// ---------------- audio di sistema dall'app Android (PCM 16 bit su DataChannel) ----------------
+let actx = null;
+function audioCtx() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+  if (actx.state !== 'running' && audioUnlocked) actx.resume().catch(() => {});
+  return actx;
+}
+function playPcm(t, buf) {
+  const ctx = audioCtx();
+  if (!t.gain) { t.gain = ctx.createGain(); t.gain.connect(ctx.destination); applyMute(t); $('.b-mute', t.el).hidden = false; }
+  if (ctx.state !== 'running' && !audioUnlocked) { $('#audioHint').hidden = false; }
+  const a = (t.meta && t.meta.audio) || {}, rate = a.rate || 48000, chs = a.ch || 2;
+  const pcm = new Int16Array(buf), frames = (pcm.length / chs) | 0;
+  if (!frames) return;
+  const ab = ctx.createBuffer(chs, frames, rate);
+  for (let c = 0; c < chs; c++) { const d = ab.getChannelData(c); for (let i = 0; i < frames; i++) d[i] = pcm[i * chs + c] / 32768; }
+  const now = ctx.currentTime;
+  if (!t.nextT || t.nextT < now + 0.01 || t.nextT > now + 0.45) t.nextT = now + 0.08;   // piccolo buffer anti-scatti, latenza limitata
+  const src = ctx.createBufferSource(); src.buffer = ab; src.connect(t.gain); src.start(t.nextT);
+  t.nextT += ab.duration;
+}
+
+// ---------------- WebRTC (la LIM risponde, il dispositivo offre) ----------------
+function newPc(t, session) {
+  if (t.pc) { freeze(t, 'Riconnessione…'); try { t.pc.close(); } catch {} }
+  const pc = new RTCPeerConnection({ iceServers: ice });
+  t.pc = pc; t.session = session; t.queue = [];
+  pc.onicecandidate = (e) => { if (e.candidate) wsSend({ type: 'signal', to: t.id, data: { session, candidate: e.candidate } }); };
+  pc.ontrack = (e) => {
+    const stream = e.streams[0] || (t.video.srcObject instanceof MediaStream ? t.video.srcObject : new MediaStream());
+    if (!e.streams[0]) stream.addTrack(e.track);
+    if (t.video.srcObject !== stream) t.video.srcObject = stream;
+    playVideo(t);
+    $('.b-mute', t.el).hidden = stream.getAudioTracks().length === 0 && !t.gain;
+  };
+  pc.ondatachannel = (e) => {
+    if (e.channel.label !== 'pcm') return;
+    e.channel.binaryType = 'arraybuffer';
+    e.channel.onmessage = (m) => { if (pc === t.pc) playPcm(t, m.data); };
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc !== t.pc) return;
+    const s = pc.connectionState;
+    if (s === 'connected') { t.lost = false; if (!t.frozen) setStatus(t, ''); }
+    else if (s === 'disconnected' || s === 'failed') freeze(t, 'Segnale interrotto – mostro l\'ultima immagine');
+  };
+  return pc;
+}
+
+async function handleSignal(id, d) {
+  const t = tiles.get(id) || ensureTile(id);
+  try {
+    if (d.sdp && d.sdp.type === 'offer') {
+      if (!t.pc || t.session !== d.session) newPc(t, d.session);
+      const pc = t.pc;
+      await pc.setRemoteDescription(d.sdp);
+      for (const c of t.queue.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+      await pc.setLocalDescription(await pc.createAnswer());
+      wsSend({ type: 'signal', to: id, data: { session: d.session, sdp: pc.localDescription } });
+    } else if (d.candidate && d.session === t.session && t.pc) {
+      if (t.pc.remoteDescription) await t.pc.addIceCandidate(d.candidate).catch(() => {});
+      else t.queue.push(d.candidate);
+    }
+  } catch (err) { console.warn('signal', err); }
+}
+
+// ---------------- touch della LIM → PC del dispositivo ----------------
+let lastNoAgentHint = 0;
+function wireTouch(t) {
+  const sf = t.surface;
+  const P = new Map();
+  let mode = null, primaryId = null, btn = 0, pendTimer = null, pendPos = null, lastC = null, acc = { x: 0, y: 0 };
+  let moveQ = null, raf = 0;
+  const send = (ev) => wsSend({ type: 'input', to: t.id, ev });
+  const flush = () => { raf = 0; if (moveQ) { send({ t: 'move', x: moveQ.x, y: moveQ.y }); moveQ = null; } };
+  const queueMove = (p) => { moveQ = p; if (!raf) raf = requestAnimationFrame(flush); };
+
+  function map(cx, cy, clamp) {
+    const r = sf.getBoundingClientRect();
+    const vw = t.video.videoWidth || t.canvas.width, vh = t.video.videoHeight || t.canvas.height;
+    if (!vw || !vh) return null;
+    const sc = Math.min(r.width / vw, r.height / vh), cw = vw * sc, ch = vh * sc;
+    let x = (cx - (r.left + (r.width - cw) / 2)) / cw, y = (cy - (r.top + (r.height - ch) / 2)) / ch;
+    if (clamp) { x = Math.min(1, Math.max(0, x)); y = Math.min(1, Math.max(0, y)); }
+    else if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+    return { x: +x.toFixed(5), y: +y.toFixed(5) };
+  }
+  const centroid = () => { let x = 0, y = 0; for (const p of P.values()) { x += p.x; y += p.y; } return { x: x / P.size, y: y / P.size }; };
+  const startDrag = (p) => { mode = 'drag'; send({ t: 'down', x: p.x, y: p.y, b: btn }); };
+  const endDrag = () => { flush(); send({ t: 'up', b: btn }); mode = null; };
+
+  sf.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!t.agent) {
+      if (Date.now() - lastNoAgentHint > 8000) { lastNoAgentHint = Date.now(); toast(`Touch non attivo per «${t.name}»: avvia l'agente CastBoard sul dispositivo (istruzioni nella pagina di invio)`); }
+      return;
+    }
+    if (t.lost) return;
+    try { sf.setPointerCapture(e.pointerId); } catch {}
+    P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (P.size === 1) {
+      const p = map(e.clientX, e.clientY, false); if (!p) { P.delete(e.pointerId); return; }
+      primaryId = e.pointerId; btn = e.button === 2 ? 2 : 0;
+      if (e.pointerType === 'touch') {
+        mode = 'pending'; pendPos = p;
+        pendTimer = setTimeout(() => { if (mode === 'pending') startDrag(pendPos); }, 70);
+      } else startDrag(p);
+    } else if (P.size === 2 && e.pointerType === 'touch') {
+      if (mode === 'pending') clearTimeout(pendTimer);
+      else if (mode === 'drag') endDrag();
+      mode = 'scroll'; lastC = centroid(); acc = { x: 0, y: 0 };
+    }
+  });
+  sf.addEventListener('pointermove', (e) => {
+    if (!P.has(e.pointerId)) return;
+    P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (e.pointerId === primaryId && (mode === 'drag' || mode === 'pending')) {
+      const p = map(e.clientX, e.clientY, true);
+      if (mode === 'pending') pendPos = p; else queueMove(p);
+    } else if (mode === 'scroll') {
+      const c = centroid(); acc.x += c.x - lastC.x; acc.y += c.y - lastC.y; lastC = c;
+      const STEP = 40, ny = Math.trunc(acc.y / STEP), nx = Math.trunc(acc.x / STEP);
+      if (ny || nx) { acc.y -= ny * STEP; acc.x -= nx * STEP; send({ t: 'scroll', dx: -nx, dy: ny }); }
+    }
+  });
+  const end = (e) => {
+    if (!P.has(e.pointerId)) return;
+    P.delete(e.pointerId);
+    if (e.pointerId === primaryId) {
+      if (mode === 'pending') { clearTimeout(pendTimer); send({ t: 'down', x: pendPos.x, y: pendPos.y, b: btn }); send({ t: 'up', b: btn }); mode = null; }
+      else if (mode === 'drag') endDrag();
+      primaryId = null;
+    }
+    if (P.size === 0) mode = null;
+    else if (mode === 'scroll') lastC = centroid();
+  };
+  sf.addEventListener('pointerup', end);
+  sf.addEventListener('pointercancel', end);
+  sf.addEventListener('contextmenu', (e) => e.preventDefault());
+  sf.addEventListener('wheel', (e) => {
+    e.preventDefault(); if (!t.agent) return;
+    const n = (d) => d === 0 ? 0 : Math.sign(d) * Math.max(1, Math.round(Math.abs(d) / 100));
+    send({ t: 'scroll', dx: n(e.deltaX), dy: -n(e.deltaY) });
+  }, { passive: false });
+}
+
+// ---------------- varie ----------------
+let toastTimer;
+function toast(txt) { const el = $('#toast'); el.textContent = txt; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 4500); }
+
+// la LIM non va in standby mentre l'app è aperta
+let wakeLock = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) {
+    wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {}
+}
+document.addEventListener('visibilitychange', keepAwake);
+document.addEventListener('pointerdown', keepAwake);
+setInterval(keepAwake, 30000);
+keepAwake();
+
+// nascondi il cursore durante la trasmissione
+let idleT;
+document.addEventListener('pointermove', () => { $('#cast').classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => $('#cast').classList.add('idle'), 3000); });
+document.addEventListener('keydown', (e) => { if (e.key === 'F11') { e.preventDefault(); toggleFull(); } });
+
+connect();
+</script>
+</body>
+</html>

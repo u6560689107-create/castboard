@@ -1,0 +1,2 @@
+Copia qui il file castboard.apk compilato dalla cartella android/ (vedi README).
+I telefoni Android lo potranno scaricare dalla pagina di invio.
