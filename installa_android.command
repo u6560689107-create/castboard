@@ -81,8 +81,15 @@ fi
 
 echo "→ Installo $(basename "$APK")… (guarda il telefono: se chiede conferma, tocca Installa)"
 OUT=$("$ADB" install -r -g "$APK" 2>&1)
-echo "$OUT" | tail -2
 if ! echo "$OUT" | grep -q "Success"; then
+  # Xiaomi rifiuta -g (permessi concessi in automatico) senza «Debug USB (impostazioni di sicurezza)»:
+  # riprovo senza, i permessi li chiederà l'app al primo avvio
+  echo "  Riprovo con l'installazione semplice… (sul telefono tocca Installa se compare)"
+  OUT=$("$ADB" install -r "$APK" 2>&1)
+fi
+echo "$OUT" | grep -E "Success|Failure|Exception|INSTALL_" | head -3
+if ! echo "$OUT" | grep -q "Success"; then
+  echo "$OUT" > ultimo_errore_android.txt
   echo
   case "$OUT" in
     *INSTALL_FAILED_USER_RESTRICTED*)
@@ -91,7 +98,8 @@ if ! echo "$OUT" | grep -q "Success"; then
       echo "  oppure tocca «Installa» sul telefono entro pochi secondi quando compare la richiesta." ;;
     *VERIFICATION_FAILURE*|*REJECTED*)
       echo "✗ Bloccata dalla verifica di Google. In Opzioni sviluppatore disattiva «Verifica app tramite USB» e riprova." ;;
-    *) echo "✗ Installazione non riuscita: copia il messaggio qui sopra e mandalo a chi ti assiste." ;;
+    *) echo "✗ Installazione non riuscita. Il messaggio completo è nel file ultimo_errore_android.txt"
+       echo "  (nella cartella castboard): mandalo a chi ti assiste." ;;
   esac
   pausa; exit 1
 fi
