@@ -156,7 +156,10 @@ const genId = () => {
   while (senders.has(id));
   return id;
 };
-const senderList = () => [...senders.entries()].map(([id, s]) => ({ id, name: s.name, meta: s.meta, agent: agents.has(id) }));
+const senderList = () => [...senders.entries()].map(([id, s]) => ({ id, name: s.name, meta: s.meta, agent: agents.has(id), control: canControl(id) }));
+// Telefoni/tablet spettatori possono comandare un dispositivo solo se chi condivide lo ha permesso e il tocco è attivo
+const canControl = (id) => !!(senders.get(id) && senders.get(id).meta && senders.get(id).meta.viewerControl && agents.has(id));
+function notifyControl(id) { const on = canControl(id); for (const v of viewers.values()) send(v, { type: 'control', id, on }); }
 
 function onHello(ws, m, local) {
   if (m.role === 'receiver') {
@@ -205,6 +208,7 @@ function onHello(ws, m, local) {
     send(ws, { type: 'welcome', role: 'agent', id, senderOnline: senders.has(id) });
     send(receiver, { type: 'agent', id, connected: true });
     if (senders.has(id)) send(senders.get(id).ws, { type: 'agent', connected: true });
+    notifyControl(id);
   }
 }
 
@@ -217,15 +221,18 @@ function route(ws, m) {
     else if (m.type === 'input-cap') {            // app Android: riceve lei stessa i tocchi
       if (m.on && agents.get(ws.id) !== ws) { agents.set(ws.id, ws); send(receiver, { type: 'agent', id: ws.id, connected: true }); }
       else if (!m.on && agents.get(ws.id) === ws) { agents.delete(ws.id); send(receiver, { type: 'agent', id: ws.id, connected: false }); }
+      notifyControl(ws.id);
     }
     else if (m.type === 'meta') {
       const s = senders.get(ws.id); if (s) s.meta = m.meta;
       send(receiver, { type: 'meta', from: ws.id, meta: m.meta });
+      notifyControl(ws.id);
     } else if (m.type === 'bye') { ws.bye = true; ws.close(); }
     return;
   }
   if (ws.role === 'viewer') {
     if (m.type === 'signal' && senders.has(m.to)) send(senders.get(m.to).ws, { type: 'signal', from: ws.id, data: m.data });
+    else if (m.type === 'input' && canControl(m.to)) send(agents.get(m.to), { type: 'input', ev: m.ev });
     return;
   }
   if (ws.role === 'receiver') {
@@ -261,6 +268,7 @@ function onClose(ws) {
     agents.delete(ws.id);
     send(receiver, { type: 'agent', id: ws.id, connected: false });
     if (senders.has(ws.id)) send(senders.get(ws.id).ws, { type: 'agent', connected: false });
+    notifyControl(ws.id);
   }
 }
 

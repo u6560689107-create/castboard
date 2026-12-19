@@ -100,6 +100,12 @@ class Input:
                 sys.exit('Manca il modulo "pynput". Esegui:  pip install pynput')
             self.m = Controller()
             self.B = {0: Button.left, 2: Button.right, 1: Button.middle}
+            from pynput.keyboard import Controller as KB, Key
+            self.kb = KB()
+            self.Key = Key
+            self.KEYS = {'Enter': Key.enter, 'Backspace': Key.backspace, 'Tab': Key.tab, 'Escape': Key.esc,
+                         'Delete': Key.delete, 'ArrowLeft': Key.left, 'ArrowRight': Key.right,
+                         'ArrowUp': Key.up, 'ArrowDown': Key.down, 'Home': Key.home, 'End': Key.end}
 
     def _pt(self, ev):
         x = min(1.0, max(0.0, float(ev.get('x', 0))))
@@ -125,6 +131,24 @@ class Input:
             dx, dy = int(ev.get('dx', 0)), int(ev.get('dy', 0))
             if dx or dy:
                 self.m.scroll(max(-10, min(10, dx)), max(-10, min(10, dy)))
+        elif t == 'text':                       # testo dalla tastiera della LIM o del tablet
+            s = str(ev.get('s', ''))[:500]
+            if s:
+                self.kb.type(s)
+        elif t == 'key':
+            k = str(ev.get('k', ''))
+            target = self.KEYS.get(k) or (k if len(k) == 1 else None)
+            if target is None:
+                return
+            mod = ev.get('mod')
+            modkey = None
+            if mod in ('cmd', 'ctrl'):            # Copia/Incolla…: Cmd su Mac, Ctrl su Windows/Linux
+                modkey = self.Key.cmd if (mod == 'cmd' and SYSTEM == 'Darwin') else self.Key.ctrl
+            if modkey:
+                with self.kb.pressed(modkey):
+                    self.kb.press(target); self.kb.release(target)
+            else:
+                self.kb.press(target); self.kb.release(target)
 
     def release_all(self):
         if self.dry:

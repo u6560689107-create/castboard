@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">CastBoard</string>
     <string name="touch_label">CastBoard – tocco dalla LIM</string>
-    <string name="touch_desc">Permette di comandare questo telefono toccando la LIM mentre condividi lo schermo con CastBoard. Esegue solo i tocchi che arrivano dalla LIM a cui sei collegato; non legge il contenuto dello schermo.</string>
+    <string name="touch_desc">Permette di comandare questo telefono toccando la LIM mentre condividi lo schermo con CastBoard. Esegue solo i tocchi e il testo che arrivano dalla LIM a cui sei collegato. Per scrivere con la tastiera della LIM accede solo al campo di testo in cui hai il cursore; non salva né invia altro.</string>
 </resources>

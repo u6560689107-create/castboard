@@ -54,7 +54,7 @@
 
             <TextView android:id="@+id/tvTouchInfo" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
                 android:textColor="#5D6C88" android:textSize="14sp"
-                android:text="Per comandare il telefono toccando la LIM attiva una volta «CastBoard – tocco dalla LIM» in Accessibilità. Sulla LIM: tocco = tocco, trascina = scorri/trascina, due dita = scorrimento, tasto destro della penna = Indietro.\n\nSe l'interruttore è grigio (Android 13+): Impostazioni › App › CastBoard › menu ⋮ › «Consenti impostazioni con restrizioni», poi riprova." />
+                android:text="Per comandare il telefono toccando la LIM attiva una volta «CastBoard – tocco dalla LIM» in Accessibilità. Sulla LIM: tocco = tocco, trascina = scorri/trascina, due dita = scorrimento, tasto destro della penna = Indietro. Con il pulsante Tastiera sulla LIM scrivi nel campo di testo selezionato sul telefono.\n\nSe l'interruttore è grigio (Android 13+): Impostazioni › App › CastBoard › menu ⋮ › «Consenti impostazioni con restrizioni», poi riprova." />
 
             <Button android:id="@+id/btnTouch" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:text="Apri impostazioni Accessibilità" />

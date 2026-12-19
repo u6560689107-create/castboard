@@ -110,6 +110,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:.5rem;padding:.8rem;font-size
       <div class="st"><span class="dot" id="dAwake"></span><span id="tAwake"></span></div>
       <div class="st"><span class="dot" id="dView"></span><span id="tView">Nessun telefono sta guardando</span></div>
     </div>
+    <label class="check" style="margin-top:.9rem"><input type="checkbox" id="viewctl"> Telefoni e tablet che guardano possono comandare questo computer (tocco e tastiera). Serve l'agente avviato.</label>
     <div class="watch" id="watchBox" hidden>
       <img id="watchQr" alt="QR per guardare dal telefono">
       <div><b>Guarda dal telefono</b><br>Inquadra il QR con la fotocamera del telefono (Android o iPhone): lo schermo condiviso si vede nel browser, senza installare niente.<br><code id="watchUrl"></code></div>
@@ -121,7 +122,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:.5rem;padding:.8rem;font-size
   <!-- agente -->
   <div class="card" id="agentCard" hidden>
     <details id="agentDetails">
-      <summary>Comandare il PC toccando la LIM (e tenerlo sempre attivo)</summary>
+      <summary>Comandare il PC dalla LIM o dal tablet: tocco e tastiera (e tenerlo sempre attivo)</summary>
       <p>Il browser non può ricevere i tocchi. Avvia una volta l'agente CastBoard su questo computer: trasforma i tocchi sulla LIM in clic, trascinamenti e scorrimento, e impedisce allo schermo e al PC di andare in standby finché la condivisione è attiva.</p>
       <p><b>1.</b> Serve Python 3 (python.org). <b>2.</b> Scarica e apri l'avvio rapido per il tuo sistema:</p>
       <div class="dl">
@@ -231,6 +232,8 @@ $('#start').onclick = async () => {
 };
 
 $('#stop').onclick = () => stop(false);
+$('#viewctl').checked = LS.get('cb_viewctl', '0') === '1';
+$('#viewctl').onchange = () => { LS.set('cb_viewctl', $('#viewctl').checked ? '1' : '0'); sendMeta(); };
 
 function stop(remote) {
   if (!active) return;
@@ -267,7 +270,7 @@ function onMsg(m) {
   switch (m.type) {
     case 'welcome':
       id = m.id; LS.set('cb_id', id); ice = m.iceServers || [];
-      renderAgent(); setAgent(m.agent); showWatchQr();
+      renderAgent(); setAgent(m.agent); showWatchQr(); sendMeta();
       for (const v of (m.viewers || [])) offerViewer(v);
       if (m.receiverOnline) offer(); else dot('Link', 'warn', 'In attesa che la LIM sia pronta…');
       break;
@@ -359,7 +362,7 @@ async function tuneBitrate() {
 }
 function sendMeta() {
   const st = stream && stream.getVideoTracks()[0]?.getSettings();
-  if (st) wsSend({ type: 'meta', meta: { surface: st.displaySurface || null, w: st.width, h: st.height } });
+  if (st) wsSend({ type: 'meta', meta: { surface: st.displaySurface || null, w: st.width, h: st.height, viewerControl: $('#viewctl').checked } });
 }
 
 // ---------------- spettatori: telefoni che guardano lo schermo condiviso ----------------

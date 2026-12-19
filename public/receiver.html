@@ -246,6 +246,7 @@ dialog input,dialog select{font:inherit;padding:.65rem .8rem;border-radius:.55re
     <div class="tbar">
       <span class="name"></span>
       <span class="badge touch">Touch spento</span>
+      <button class="b-kb" title="Tastiera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span>Tastiera</span></button>
       <button class="b-mute" title="Audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span>Audio</span></button>
       <button class="b-max" title="Ingrandisci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Solo</span></button>
       <button class="b-close danger" title="Chiudi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Chiudi</span></button>
@@ -270,6 +271,7 @@ dialog input,dialog select{font:inherit;padding:.65rem .8rem;border-radius:.55re
   </form>
 </dialog>
 
+<script src="/keyboard.js"></script>
 <script>
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
@@ -393,6 +395,7 @@ function removeTile(t) {
   try { t.pc && t.pc.close(); } catch {}
   t.video.srcObject = null;
   t.el.remove(); tiles.delete(t.id); layout();
+  if (!tiles.size && typeof kbd !== 'undefined') kbd.close();
 }
 
 function setWaiting(t, txt) { $('.wtext', t.el).textContent = txt; }
@@ -416,6 +419,11 @@ function wireTile(t) {
     clearTimeout(hideTimer); hideTimer = setTimeout(() => el.classList.remove('bar-open'), 6000);
   };
   $('.b-mute', el).onclick = () => { t.userMuted = !t.userMuted; applyMute(t); };
+  $('.b-kb', el).onclick = () => {
+    if (!t.agent) { toast(`Tastiera non attiva per «${t.name}»: serve l'agente sul PC o CastBoard Touch su Android`); return; }
+    kbd.open(t.name, (ev) => wsSend({ type: 'input', to: t.id, ev }), true);   // sulla LIM: tastiera su schermo
+    el.classList.remove('bar-open');
+  };
   $('.b-max', el).onclick = () => {
     const was = t.solo; for (const x of tiles.values()) x.solo = false; t.solo = !was; layout();
     $('.b-max span', el).textContent = t.solo ? 'Griglia' : 'Solo';
@@ -652,6 +660,9 @@ function wireTouch(t) {
     send({ t: 'scroll', dx: n(e.deltaX), dy: -n(e.deltaY) });
   }, { passive: false });
 }
+
+// ---------------- tastiera su schermo della LIM ----------------
+const kbd = CastKeyboard({ send: () => {} });
 
 // ---------------- varie ----------------
 let toastTimer;

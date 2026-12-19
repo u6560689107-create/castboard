@@ -7,8 +7,11 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.os.Handler
 import android.os.Looper
+import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.min
@@ -68,10 +71,82 @@ class TouchService : AccessibilityService() {
                 if (btn == 2) { performGlobalAction(GLOBAL_ACTION_BACK); return }
                 gesture(pts.toList(), dur)
             }
+            "text" -> typeText(ev.optString("s"))
+            "key" -> key(ev.optString("k"), ev.optString("mod"))
             "scroll" -> {
                 pendDx += ev.optInt("dx", 0); pendDy += ev.optInt("dy", 0)
                 main.removeCallbacks(flushScroll)
                 main.postDelayed(flushScroll, 70)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- tastiera virtuale
+    /** Campo di testo in cui si sta scrivendo sul telefono (quello con il cursore). */
+    private fun field(): AccessibilityNodeInfo? =
+        rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+
+    private fun current(n: AccessibilityNodeInfo): String =
+        if (n.isShowingHintText) "" else (n.text?.toString() ?: "")
+
+    private fun selection(n: AccessibilityNodeInfo, len: Int): Pair<Int, Int> {
+        var a = n.textSelectionStart; var b = n.textSelectionEnd
+        if (a < 0 || b < 0) { a = len; b = len }
+        return minOf(a, b).coerceIn(0, len) to maxOf(a, b).coerceIn(0, len)
+    }
+
+    private fun setText(n: AccessibilityNodeInfo, text: String, cursor: Int) {
+        n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        })
+        moveCursor(n, cursor)
+    }
+
+    private fun moveCursor(n: AccessibilityNodeInfo, pos: Int) {
+        n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, pos)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, pos)
+        })
+    }
+
+    private fun typeText(s: String) {
+        if (s.isEmpty()) return
+        val n = field() ?: return
+        val cur = current(n)
+        val (a, b) = selection(n, cur.length)
+        setText(n, cur.substring(0, a) + s + cur.substring(b), a + s.length)
+    }
+
+    private fun key(k: String, mod: String) {
+        if (k == "Escape") { performGlobalAction(GLOBAL_ACTION_BACK); return }
+        val n = field() ?: return
+        val cur = current(n)
+        val (a, b) = selection(n, cur.length)
+        when {
+            mod == "cmd" && k == "a" -> n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cur.length)
+            })
+            mod == "cmd" && k == "c" -> n.performAction(AccessibilityNodeInfo.ACTION_COPY)
+            mod == "cmd" && k == "v" -> n.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            mod == "cmd" && k == "x" -> n.performAction(AccessibilityNodeInfo.ACTION_CUT)
+            k == "Backspace" -> when {
+                a != b -> setText(n, cur.substring(0, a) + cur.substring(b), a)
+                a > 0 -> setText(n, cur.substring(0, a - 1) + cur.substring(a), a - 1)
+            }
+            k == "Delete" -> when {
+                a != b -> setText(n, cur.substring(0, a) + cur.substring(b), a)
+                a < cur.length -> setText(n, cur.substring(0, a) + cur.substring(a + 1), a)
+            }
+            k == "ArrowLeft" -> moveCursor(n, (a - 1).coerceAtLeast(0))
+            k == "ArrowRight" -> moveCursor(n, (b + 1).coerceAtMost(cur.length))
+            k == "Home" || k == "ArrowUp" -> moveCursor(n, 0)
+            k == "End" || k == "ArrowDown" -> moveCursor(n, cur.length)
+            k == "Tab" -> typeText("\t")
+            k == "Enter" -> {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                } else if (n.isMultiLine) typeText("\n")
             }
         }
     }
