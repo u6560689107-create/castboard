@@ -279,6 +279,7 @@ function onClose(ws) {
 
 function attachWss(server) {
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
+  wss.on('error', () => {});   // gli errori di porta occupata li gestisce start()
   wss.on('connection', (ws, req) => {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
@@ -343,23 +344,37 @@ function announce() {
 function stopAnnounce() { try { bonjour && bonjour.unpublishAll(); bonjour && bonjour.destroy(); } catch {} bonjour = null; }
 
 let started = null;
+function listenOn(srv, port) {
+  return new Promise((res, rej) => {
+    const onErr = (e) => { srv.removeListener('listening', onOk); rej(e); };
+    const onOk = () => { srv.removeListener('error', onErr); res(); };
+    srv.once('error', onErr); srv.once('listening', onOk);
+    srv.listen(port);
+  });
+}
+/** Avvia il server. Se le porte sono occupate (es. un altro CastBoard già aperto) prova le successive. */
 function start() {
   if (started) return started;
-  started = new Promise((resolve, reject) => {
-    httpServer.once('error', reject);
-    httpServer.listen(cfg.httpPort, () => {
-      httpsServer.listen(cfg.httpsPort, () => {
-        const p = primary();
-        startAirplay();
-        announce();
-        console.log('\n  CastBoard avviato');
-        console.log(`  Schermata LIM:      http://localhost:${cfg.httpPort}`);
-        console.log(`  Dai dispositivi:    https://${p.ip}:${cfg.httpsPort}/send   (PIN ${PIN})`);
-        console.log(`  Altri indirizzi:    ${lanInterfaces().map(i => i.ip).join(', ') || '-'}\n`);
-        resolve({ httpPort: cfg.httpPort, httpsPort: cfg.httpsPort, pin: PIN });
-      });
-    });
-  });
+  started = (async () => {
+    const baseH = cfg.httpPort, baseS = cfg.httpsPort;
+    let last;
+    for (let i = 0; i < 8; i++) {
+      const hp = baseH + i * 10, sp = baseS + i * 10;
+      try { await listenOn(httpServer, hp); } catch (e) { last = e; if (e.code === 'EADDRINUSE') continue; throw e; }
+      try { await listenOn(httpsServer, sp); } catch (e) { last = e; httpServer.close(); if (e.code === 'EADDRINUSE') continue; throw e; }
+      cfg.httpPort = hp; cfg.httpsPort = sp;     // solo per questa sessione
+      const p = primary();
+      startAirplay();
+      announce();
+      console.log('\n  CastBoard avviato');
+      console.log(`  Schermata LIM:      http://localhost:${hp}`);
+      console.log(`  Dai dispositivi:    https://${p.ip}:${sp}/send   (PIN ${PIN})`);
+      console.log(`  Altri indirizzi:    ${lanInterfaces().map(i => i.ip).join(', ') || '-'}\n`);
+      return { httpPort: hp, httpsPort: sp, pin: PIN };
+    }
+    throw last || new Error('nessuna porta libera');
+  })();
+  started.catch(() => { started = null; });
   return started;
 }
 function stop() {

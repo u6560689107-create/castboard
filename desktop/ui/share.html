@@ -85,8 +85,8 @@ function choose(l, p, b) {
   if (l.self) $('#viewctl').checked = $('#viewctl2').checked = true;
 }
 async function chooseLocal(b) {
-  const l = await cb.localServer();
-  choose(l, l.pin, b);
+  try { const l = await cb.localServer(); choose(l, l.pin, b); }
+  catch (e) { alert('Non riesco ad avviare la condivisione su questo computer: ' + (e && e.message || e) + '\nChiudi le altre copie di CastBoard e riprova.'); }
 }
 function renderLims(list) {
   const box = $('#lims');

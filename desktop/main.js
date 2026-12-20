@@ -80,18 +80,7 @@ async function ensureServer() {
     process.env.CB_DATA_DIR = path.join(app.getPath('userData'), 'lim');
     server = require('./server/server.js');
   }
-  let r;
-  try { r = await server.start(); }
-  catch (e) {
-    // Porta già occupata da un CastBoard avviato in altro modo (es. avvia.command): usa quello
-    const http = require('http');
-    const ok = await new Promise((res) => {
-      http.get('http://127.0.0.1:8080/api/public', (resp) => { let d = ''; resp.on('data', (c) => d += c); resp.on('end', () => { try { res(JSON.parse(d)); } catch { res(null); } }); })
-        .on('error', () => res(null));
-    });
-    if (!ok) throw e;
-    r = { httpPort: 8080, httpsPort: 8443, pin: null };
-  }
+  const r = await server.start();
   if (!limInfo) {
     const os = require('os');
     limInfo = { ...r, name: os.hostname().replace(/\.local$/, '') };
