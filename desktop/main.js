@@ -74,16 +74,24 @@ function openHome() {
   home.on('closed', () => { home = null; });
 }
 
-async function startLim() {
-  try {
-    if (!server) {
-      process.env.CB_DATA_DIR = path.join(app.getPath('userData'), 'lim');
-      server = require('./server/server.js');
-    }
-    const r = await server.start();
+/** Avvia il server integrato (senza finestra): serve alla modalità LIM e alla condivisione solo verso telefoni/tablet. */
+async function ensureServer() {
+  if (!server) {
+    process.env.CB_DATA_DIR = path.join(app.getPath('userData'), 'lim');
+    server = require('./server/server.js');
+  }
+  const r = await server.start();
+  if (!limInfo) {
     const os = require('os');
     limInfo = { ...r, name: os.hostname().replace(/\.local$/, '') };
     try { limInfo.name = JSON.parse(fs.readFileSync(path.join(process.env.CB_DATA_DIR, 'config.json'), 'utf8')).deviceName || limInfo.name; } catch {}
+  }
+  return limInfo;
+}
+
+async function startLim() {
+  try {
+    await ensureServer();
   } catch (e) {
     dialog.showErrorBox('CastBoard', 'Impossibile avviare la modalità LIM: ' + e.message +
       '\nForse un\'altra copia di CastBoard è già aperta come LIM su questo computer.');
@@ -198,6 +206,10 @@ ipcMain.handle('mode', (_e, m) => {
   if (m === 'home') openHome();
 });
 ipcMain.handle('lims', () => { startDiscovery(); return limList(); });
+ipcMain.handle('local-server', async () => {
+  const l = await ensureServer(); pushLims();
+  return { name: l.name + ' (questo computer)', host: '127.0.0.1', port: l.httpPort, https: l.httpsPort, self: true, pin: server.PIN };
+});
 ipcMain.handle('watch', (_e, lim, pin) => openWatch(lim, pin));
 ipcMain.handle('screens', async () => {
   const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 320, height: 180 } });

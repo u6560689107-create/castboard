@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('cb', {
   setPrefs: (p) => ipcRenderer.invoke('set-prefs', p),
   mode: (m) => ipcRenderer.invoke('mode', m),
   lims: () => ipcRenderer.invoke('lims'),
+  localServer: () => ipcRenderer.invoke('local-server'),
   onLims: (fn) => ipcRenderer.on('lims', (_e, l) => fn(l)),
   watch: (lim, pin) => ipcRenderer.invoke('watch', lim, pin),
   screens: () => ipcRenderer.invoke('screens'),

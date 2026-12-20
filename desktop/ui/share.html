@@ -78,11 +78,29 @@ function wsSend(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); 
 })();
 $('#back').onclick = (e) => { e.preventDefault(); if (active) stop(); cb.mode('home'); window.close(); };
 
+function choose(l, p, b) {
+  lim = l; pin = p;
+  [...$('#lims').children].forEach((c) => c.classList && c.classList.remove('sel')); if (b) b.classList.add('sel');
+  $('#opts').hidden = false; loadScreens();
+  if (l.self) $('#viewctl').checked = $('#viewctl2').checked = true;
+}
+async function chooseLocal(b) {
+  const l = await cb.localServer();
+  choose(l, l.pin, b);
+}
 function renderLims(list) {
   const box = $('#lims');
   if (active) return;
   box.innerHTML = '';
-  if (!list.length) { box.innerHTML = '<p class="muted">Nessuna LIM trovata. Controlla che sulla LIM sia aperta l\'app CastBoard in modalità LIM e che siate sulla stessa rete Wi-Fi.</p>'; return; }
+  list = list.filter((l) => !l.self);
+  if (!list.length) {
+    const p = document.createElement('p'); p.className = 'muted';
+    p.textContent = 'Nessuna LIM trovata in rete. Per proiettare su una LIM, aprici l\'app CastBoard in modalità «Usa come LIM». Oppure trasmetti solo a telefoni e tablet:';
+    box.appendChild(p);
+  }
+  const loc = document.createElement('button'); loc.className = 'lim' + (lim && lim.self ? ' sel' : '');
+  loc.innerHTML = '<span class="dot" style="background:#3b82f6"></span><b>📱 Solo su telefoni e tablet (senza LIM)</b>';
+  loc.onclick = () => chooseLocal(loc);
   for (const l of list) {
     const b = document.createElement('button'); b.className = 'lim' + (lim && lim.host === l.host && lim.port === l.port ? ' sel' : '');
     b.innerHTML = '<span class="dot"></span><b></b>'; b.querySelector('b').textContent = l.name;
@@ -91,12 +109,11 @@ function renderLims(list) {
       const p = await askPin(l.name, pins[l.name]);
       if (!p) return;
       pins[l.name] = p; LS.set('pins', JSON.stringify(pins));
-      lim = l; pin = p;
-      [...box.children].forEach((c) => c.classList.remove('sel')); b.classList.add('sel');
-      $('#opts').hidden = false; loadScreens();
+      choose(l, p, b);
     };
     box.appendChild(b);
   }
+  box.appendChild(loc);
 }
 
 async function loadScreens() {
@@ -152,7 +169,7 @@ $('#start').onclick = async () => {
   vt.addEventListener('ended', stop);
   for (const at of stream.getAudioTracks()) at.contentHint = 'music';
   active = true;
-  $('#setup').hidden = true; $('#live').hidden = false; $('#limName').textContent = lim.name;
+  $('#setup').hidden = true; $('#live').hidden = false; $('#limName').textContent = lim.self ? 'telefoni e tablet' : lim.name;
   const at = stream.getAudioTracks().length;
   dot('Audio', at ? 'ok' : (wantAudio ? 'warn' : ''), at ? 'Audio del computer incluso' : (wantAudio ? 'Audio del sistema non disponibile su questo computer' : 'Audio disattivato'));
   cb.awake(true);
@@ -199,7 +216,9 @@ function onMsg(m) {
       LS.set(idKey(), m.id); ice = m.iceServers || [];
       lastCap = null; inputCap(); showWatchQr(); sendMeta();
       for (const v of (m.viewers || [])) offerViewer(v);
-      if (m.receiverOnline) offer(); else dot('Link', 'warn', 'In attesa che la LIM sia pronta…');
+      if (m.receiverOnline) offer();
+      else if (lim.self) dot('Link', 'ok', 'Pronto: inquadra il QR qui sotto con il telefono o il tablet');
+      else dot('Link', 'warn', 'In attesa che la LIM sia pronta…');
       break;
     case 'receiver-ready': offer(); break;
     case 'receiver-gone': dot('Link', 'warn', 'La LIM non è connessa – in attesa…'); break;
