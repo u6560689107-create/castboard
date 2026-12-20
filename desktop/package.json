@@ -1,0 +1,70 @@
+{
+  "name": "castboard-desktop",
+  "productName": "CastBoard",
+  "version": "1.0.0",
+  "description": "CastBoard: condivisione schermo wireless per LIM",
+  "main": "main.js",
+  "author": "CastBoard",
+  "license": "MIT",
+  "scripts": {
+    "prepare-src": "node -e \"const fs=require('fs');fs.rmSync('server',{recursive:true,force:true});fs.mkdirSync('server/app',{recursive:true});fs.copyFileSync('../server.js','server/server.js');fs.cpSync('../public','server/public',{recursive:true});if(fs.existsSync('../app/castboard.apk'))fs.copyFileSync('../app/castboard.apk','server/app/castboard.apk')\"",
+    "start": "npm run prepare-src && electron .",
+    "dist:mac": "npm run prepare-src && electron-builder --mac dir --arm64 --x64",
+    "dist:win": "npm run prepare-src && electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "@jitsi/robotjs": "^0.6.24",
+    "bonjour-service": "^1.4.4",
+    "express": "^4.21.0",
+    "qrcode": "^1.5.4",
+    "selfsigned": "^2.4.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "eu.castboard.desktop",
+    "productName": "CastBoard",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "ui/**",
+      "server/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/@jitsi/robotjs/**"
+    ],
+    "npmRebuild": false,
+    "mac": {
+      "category": "public.app-category.education",
+      "icon": "build/icon.png",
+      "identity": null,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "CastBoard trasmette l'audio del computer sulla LIM.",
+        "NSScreenCaptureUsageDescription": "CastBoard mostra lo schermo di questo computer sulla LIM.",
+        "NSLocalNetworkUsageDescription": "CastBoard cerca le LIM sulla rete locale.",
+        "NSBonjourServices": [
+          "_castboard._tcp"
+        ]
+      }
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "artifactName": "CastBoard-Windows-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "CastBoard",
+      "createDesktopShortcut": true
+    }
+  }
+}

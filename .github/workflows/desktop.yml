@@ -1,0 +1,73 @@
+name: App Mac e Windows
+
+on:
+  push:
+    paths: ['desktop/**', 'server.js', 'public/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Dipendenze
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Compila app (Apple Silicon e Intel)
+        working-directory: desktop
+        run: |
+          npm run prepare-src
+          npx electron-builder --mac dir --arm64 --x64 --publish never 2>&1 | tee ../mac-build.log
+      - name: Firma locale e crea i DMG
+        working-directory: desktop/dist
+        run: |
+          for d in mac-arm64 mac; do
+            [ -d "$d/CastBoard.app" ] || continue
+            codesign --force --deep --sign - "$d/CastBoard.app"
+            arch=$([ "$d" = "mac-arm64" ] && echo "AppleSilicon" || echo "Intel")
+            mkdir -p "dmg-$arch" && cp -R "$d/CastBoard.app" "dmg-$arch/" && ln -s /Applications "dmg-$arch/Applicazioni"
+            hdiutil create -volname "CastBoard" -srcfolder "dmg-$arch" -ov -format UDZO "CastBoard-Mac-$arch.dmg"
+          done
+          ls -la *.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: 'desktop/dist/*.dmg' }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Dipendenze
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Compila installer
+        working-directory: desktop
+        shell: bash
+        run: |
+          npm run prepare-src
+          npx electron-builder --win nsis --x64 --publish never
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: 'desktop/dist/*.exe' }
+
+  pubblica:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Pubblica nella pagina Release «app»
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          ls -la out
+          gh release delete app --repo "$REPO" --yes --cleanup-tag 2>/dev/null || true
+          gh release create app out/* --repo "$REPO" --title "CastBoard – app da installare" \
+            --notes "App CastBoard per Mac (Apple Silicon e Intel) e Windows. Scarica il file del tuo computer, aprilo e segui le istruzioni." --target "$GITHUB_SHA"

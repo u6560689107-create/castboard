@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#08173a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CastBoard">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>CastBoard – Guarda</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='17' rx='3' fill='%233b82f6'/%3E%3Cpath d='M6 27a4 4 0 0 1 4-4M6 31a8 8 0 0 1 8-8' stroke='%2393c5fd' stroke-width='2' fill='none'/%3E%3C/svg%3E">
 <style>
@@ -37,6 +43,8 @@ main.n2,main.n3,main.n4{grid-auto-rows:minmax(30vh,1fr)}
 #sound{position:fixed;left:50%;bottom:max(1.2rem,env(safe-area-inset-bottom));transform:translateX(-50%);border:0;border-radius:2rem;background:#3b82f6;color:#fff;font:inherit;font-weight:600;padding:.8rem 1.4rem;box-shadow:0 .5rem 1.5rem rgba(0,0,0,.4)}
 .spinner{width:2.2rem;height:2.2rem;border-radius:50%;border:.28rem solid rgba(255,255,255,.15);border-top-color:#60a5fa;animation:sp 1s linear infinite;margin:0 auto .8rem}
 @keyframes sp{to{transform:rotate(360deg)}}
+#install{margin:.5rem .5rem 0;background:#eff6ff;color:#1e3a8a;border-radius:.7rem;padding:.7rem .9rem;font-size:.88rem;line-height:1.45;display:flex;gap:.6rem;align-items:flex-start}
+#install button{margin-left:auto;border:0;background:none;color:#1e3a8a;font-size:1.1rem}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -46,6 +54,7 @@ main.n2,main.n3,main.n4{grid-auto-rows:minmax(30vh,1fr)}
   CastBoard <span class="st" id="st">Connessione…</span>
 </header>
 
+<div id="install" hidden><div>📲 <b>Tienila come app:</b> <span id="installHow"></span></div><button id="installX" aria-label="Chiudi">✕</button></div>
 <div class="card" id="pinCard" hidden>
   <h1>Guarda lo schermo condiviso</h1>
   <p>Inserisci il PIN mostrato sulla LIM.</p>
@@ -257,6 +266,16 @@ const kbd = CastKeyboard({ send: () => {} });
 $('#go').onclick = () => { pin = $('#pin').value.trim(); if (pin) { $('#pinErr').hidden = true; start(); } };
 $('#pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#go').click(); });
 if (!pin) { try { pin = localStorage.getItem('cb_pin') || ''; } catch {} }
+// Suggerisce di aggiungerla alla schermata Home (iPhone/iPad), una volta sola
+(() => {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  let seen = false; try { seen = localStorage.getItem('cb_install_seen') === '1'; } catch {}
+  if (!ios || standalone || seen) return;
+  $('#installHow').innerHTML = 'tocca <b>Condividi</b> <span style="font-size:1.1em">⎙</span> in Safari e poi <b>Aggiungi alla schermata Home</b>. Avrai l\'icona CastBoard che si apre a tutto schermo.';
+  $('#install').hidden = false;
+  $('#installX').onclick = () => { $('#install').hidden = true; try { localStorage.setItem('cb_install_seen', '1'); } catch {} };
+})();
 if (pin) start(); else { $('#pinCard').hidden = false; status(''); }
 </script>
 </body>

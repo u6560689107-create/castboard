@@ -15,8 +15,14 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="Condividi sulla LIM" android:textColor="#1B2A46" android:textSize="20sp" android:textStyle="bold" />
 
+            <TextView android:id="@+id/tvLims" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:text="Cerco le LIM sulla rete…" android:textColor="#5D6C88" android:textSize="14sp" />
+
+            <LinearLayout android:id="@+id/limList" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
             <Button android:id="@+id/btnScan" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp" android:text="Scansiona il QR della LIM" />
+                android:layout_marginTop="8dp" android:text="Non la trovi? Scansiona il QR della LIM" />
 
             <EditText android:id="@+id/etServer" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:hint="Indirizzo LIM, es. 192.168.1.20:8443" android:inputType="textUri" android:layout_marginTop="8dp" />
@@ -42,6 +48,21 @@
 
             <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="10dp" android:textColor="#1B2A46" android:textSize="15sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@drawable/card" android:padding="18dp"
+            android:layout_marginTop="14dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Guarda sul telefono" android:textColor="#1B2A46" android:textSize="18sp" android:textStyle="bold" />
+
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:textColor="#5D6C88" android:textSize="14sp"
+                android:text="Vedi quello che un computer sta proiettando sulla LIM. Se chi condivide lo permette, puoi toccare lo schermo e scrivere con la tastiera per comandarlo." />
+
+            <Button android:id="@+id/btnWatch" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:text="Guarda" android:backgroundTint="#1E3A8A" android:textColor="#FFFFFF" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

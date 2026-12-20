@@ -3,3 +3,6 @@ certs/
 config.json
 tools/
 ultimo_errore_android.txt
+desktop/node_modules/
+desktop/dist/
+desktop/server/

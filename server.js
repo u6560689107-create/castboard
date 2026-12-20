@@ -16,8 +16,11 @@ const { spawn } = require('child_process');
 const QRCode = require('qrcode');
 const selfsigned = require('selfsigned');
 
-const CFG_PATH = path.join(__dirname, 'config.json');
-const CERT_DIR = path.join(__dirname, 'certs');
+// Nell'app desktop i dati (impostazioni, certificati) vanno nella cartella utente: CB_DATA_DIR
+const DATA_DIR = process.env.CB_DATA_DIR || __dirname;
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const CFG_PATH = path.join(DATA_DIR, 'config.json');
+const CERT_DIR = path.join(DATA_DIR, 'certs');
 const DEFAULTS = {
   deviceName: os.hostname(),
   hotspotSsid: '',
@@ -107,6 +110,8 @@ async function info() {
 // ---------- HTTP ----------
 const app = express();
 app.disable('x-powered-by');
+// Le app desktop leggono /api/* da un'altra origine (file://): consenti solo queste chiamate di sola lettura
+app.use('/api', (req, res, next) => { res.setHeader('Access-Control-Allow-Origin', '*'); next(); });
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'receiver.html')));
 app.get('/send', (req, res) => res.sendFile(path.join(__dirname, 'public', 'send.html')));
 app.get('/watch', (req, res) => res.sendFile(path.join(__dirname, 'public', 'watch.html')));
@@ -243,7 +248,7 @@ function route(ws, m) {
       for (const k of ['deviceName', 'hotspotSsid', 'hotspotPassword', 'theme', 'holdSeconds'])
         if (k in (m.settings || {})) cfg[k] = m.settings[k];
       saveCfg();
-      if ('deviceName' in (m.settings || {})) restartAirplay();
+      if ('deviceName' in (m.settings || {})) { restartAirplay(); announce(); }
       info().then(i => send(receiver, { type: 'info', info: i }));
     }
   }
@@ -322,16 +327,49 @@ function restartAirplay() {
   else startAirplay();
 }
 function pushInfo() { if (receiver) info().then(i => send(receiver, { type: 'info', info: i })); }
-process.on('exit', () => { try { airplayProc && airplayProc.kill(); } catch {} });
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
-startAirplay();
+process.on('exit', () => { try { airplayProc && airplayProc.kill(); } catch {} stopAnnounce(); });
 
-httpServer.listen(cfg.httpPort, () => {
-  httpsServer.listen(cfg.httpsPort, () => {
-    const p = primary();
-    console.log('\n  CastBoard avviato');
-    console.log(`  Schermata LIM:      http://localhost:${cfg.httpPort}`);
-    console.log(`  Dai dispositivi:    https://${p.ip}:${cfg.httpsPort}/send   (PIN ${PIN})`);
-    console.log(`  Altri indirizzi:    ${lanInterfaces().map(i => i.ip).join(', ') || '-'}\n`);
+// ---------- annuncio in rete: le app trovano la LIM da sole (Bonjour / mDNS) ----------
+let bonjour = null;
+function announce() {
+  try {
+    const { Bonjour } = require('bonjour-service');
+    bonjour = bonjour || new Bonjour();
+    bonjour.unpublishAll();
+    bonjour.publish({ name: (cfg.deviceName || 'CastBoard').slice(0, 60), type: 'castboard', port: cfg.httpPort,
+      txt: { https: String(cfg.httpsPort), v: '1' } });
+  } catch (e) { console.log('  ! Annuncio in rete non disponibile:', e.message); }
+}
+function stopAnnounce() { try { bonjour && bonjour.unpublishAll(); bonjour && bonjour.destroy(); } catch {} bonjour = null; }
+
+let started = null;
+function start() {
+  if (started) return started;
+  started = new Promise((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(cfg.httpPort, () => {
+      httpsServer.listen(cfg.httpsPort, () => {
+        const p = primary();
+        startAirplay();
+        announce();
+        console.log('\n  CastBoard avviato');
+        console.log(`  Schermata LIM:      http://localhost:${cfg.httpPort}`);
+        console.log(`  Dai dispositivi:    https://${p.ip}:${cfg.httpsPort}/send   (PIN ${PIN})`);
+        console.log(`  Altri indirizzi:    ${lanInterfaces().map(i => i.ip).join(', ') || '-'}\n`);
+        resolve({ httpPort: cfg.httpPort, httpsPort: cfg.httpsPort, pin: PIN });
+      });
+    });
   });
-});
+  return started;
+}
+function stop() {
+  stopAnnounce();
+  try { airplayStopping = true; airplayProc && airplayProc.kill(); } catch {}
+  return new Promise((r) => { httpServer.close(() => httpsServer.close(() => r())); setTimeout(r, 1500); });
+}
+module.exports = { start, stop, PIN };
+
+if (require.main === module) {
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
+  start().catch((e) => { console.error('Impossibile avviare:', e.message); process.exit(1); });
+}

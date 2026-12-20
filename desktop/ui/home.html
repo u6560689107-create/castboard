@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>CastBoard</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><img src="../build/icon.png" alt=""> CastBoard</div>
+  <p class="lead">Condividi lo schermo sulla LIM, oppure trasforma questo computer nella LIM.</p>
+
+  <div class="modes">
+    <button class="mode primary" id="mShare">
+      <span class="ico">🖥️</span><b>Condividi lo schermo</b><span>Trasmetti schermo e audio a una LIM della rete. Dalla LIM o dal tablet potrai toccare e scrivere su questo computer.</span>
+    </button>
+    <button class="mode" id="mLim">
+      <span class="ico">📺</span><b>Usa come LIM</b><span>Questo computer riceve gli schermi di PC, telefoni e tablet e li mostra a tutto schermo.</span>
+    </button>
+    <button class="mode" id="mWatch">
+      <span class="ico">👀</span><b>Guarda</b><span>Vedi in una finestra quello che si sta proiettando su una LIM.</span>
+    </button>
+  </div>
+
+  <div class="card" id="watchCard" hidden>
+    <h3>Scegli la LIM da guardare</h3>
+    <div class="lims" id="lims"><p class="muted">Cerco le LIM sulla rete…</p></div>
+  </div>
+
+  <label class="check"><input type="checkbox" id="autoLim"> Avvia sempre in modalità LIM (per il computer collegato alla LIM)</label>
+  <p class="foot">Per uscire dalla modalità LIM: <kbd id="kb1">Ctrl</kbd>+<kbd>Maiusc</kbd>+<kbd>E</kbd></p>
+</div>
+
+<div class="modal" id="pinModal" hidden>
+  <div class="box">
+    <h3 id="pinTitle">PIN</h3>
+    <p class="muted">Scrivi il PIN che vedi sulla LIM.</p>
+    <input id="pinIn" class="pin" inputmode="numeric" maxlength="6" autocomplete="off">
+    <div class="row"><button class="btn ghost" id="pinNo">Annulla</button><button class="btn" id="pinOk">OK</button></div>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script>
+'use strict';
+(async () => {
+  const info = await cb.info();
+  if (info.platform === 'darwin') $('#kb1').textContent = 'Cmd';
+  $('#autoLim').checked = !!info.prefs.autoLim;
+  $('#autoLim').onchange = () => cb.setPrefs({ autoLim: $('#autoLim').checked });
+  $('#mShare').onclick = () => cb.mode('share');
+  $('#mLim').onclick = () => cb.mode('lim');
+  $('#mWatch').onclick = async () => { $('#watchCard').hidden = false; render(await cb.lims()); };
+  cb.onLims(render);
+  function render(list) {
+    const box = $('#lims'); box.innerHTML = '';
+    if (!list.length) { box.innerHTML = '<p class="muted">Nessuna LIM trovata. Controlla che sia accesa, con CastBoard aperto, e sulla stessa rete.</p>'; return; }
+    for (const l of list) {
+      const b = document.createElement('button'); b.className = 'lim';
+      b.innerHTML = '<span class="dot"></span><b></b>';
+      b.querySelector('b').textContent = l.name;
+      b.onclick = async () => {
+        const pin = await askPin(l.name, (info.prefs.pins || {})[l.name]);
+        if (!pin) return;
+        const pins = { ...(info.prefs.pins || {}), [l.name]: pin }; info.prefs.pins = pins; cb.setPrefs({ pins });
+        cb.watch(l, pin);
+      };
+      box.appendChild(b);
+    }
+  }
+})();
+</script>
+</body>
+</html>

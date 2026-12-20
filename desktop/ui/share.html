@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src ws: wss: http: https:; media-src 'self' blob: mediastream:">
+<title>CastBoard – Condividi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><img src="../build/icon.png" alt=""> CastBoard</div>
+
+  <!-- 1. scelta LIM e opzioni -->
+  <div class="card" id="setup">
+    <h2>Condividi su una LIM</h2>
+    <div class="lims" id="lims"><p class="muted">Cerco le LIM sulla rete…</p></div>
+
+    <div id="opts" hidden>
+      <label class="f">Nome che appare sulla LIM<input type="text" id="name" maxlength="40"></label>
+      <div id="screensBox" hidden><label class="f">Quale schermo</label><div class="screens" id="screens"></div></div>
+      <label class="check"><input type="checkbox" id="audio" checked> Trasmetti anche l'audio del computer</label>
+      <label class="check"><input type="checkbox" id="viewctl"> Telefoni e tablet che guardano possono comandare questo computer (tocco e tastiera)</label>
+      <div class="note" id="permNote" hidden></div>
+      <button class="btn wide" id="start">Avvia condivisione</button>
+    </div>
+  </div>
+
+  <!-- 2. in onda -->
+  <div class="card" id="live" hidden>
+    <h2>Stai trasmettendo su <span id="limName"></span></h2>
+    <div class="status">
+      <div class="st"><span class="dot" id="dLink"></span><span id="tLink">Connessione…</span></div>
+      <div class="st"><span class="dot" id="dAudio"></span><span id="tAudio"></span></div>
+      <div class="st"><span class="dot" id="dTouch"></span><span id="tTouch"></span></div>
+      <div class="st"><span class="dot ok"></span><span>Il computer non va in standby mentre trasmetti</span></div>
+      <div class="st"><span class="dot" id="dView"></span><span id="tView">Nessun telefono sta guardando</span></div>
+    </div>
+    <label class="check"><input type="checkbox" id="viewctl2"> Telefoni e tablet che guardano possono comandare questo computer</label>
+    <div class="watch" id="watchBox" hidden>
+      <img id="watchQr" alt="">
+      <div><b>Guarda dal telefono o dal tablet</b><br>Inquadra il QR con la fotocamera: lo schermo si vede subito, senza installare niente.</div>
+    </div>
+    <button class="btn wide stop" id="stop">Interrompi condivisione</button>
+  </div>
+
+  <p style="text-align:center"><a href="#" id="back">← Schermata iniziale</a></p>
+</div>
+
+<div class="modal" id="pinModal" hidden>
+  <div class="box">
+    <h3 id="pinTitle">PIN</h3>
+    <p class="muted">Scrivi il PIN che vedi sulla LIM.</p>
+    <input id="pinIn" class="pin" inputmode="numeric" maxlength="6" autocomplete="off">
+    <div class="row"><button class="btn ghost" id="pinNo">Annulla</button><button class="btn" id="pinOk">OK</button></div>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script>
+'use strict';
+let info, lim = null, pin = '', screenId = null, stream = null, active = false;
+let ws = null, pc = null, session = 0, candQ = [], ice = [], reconnectT = null, discT = null;
+const vpcs = new Map();
+const LS = { get: (k, d) => localStorage.getItem(k) ?? d, set: (k, v) => localStorage.setItem(k, v) };
+
+function dot(id, cls, txt) { $('#d' + id).className = 'dot ' + (cls || ''); $('#t' + id).textContent = txt; }
+function wsSend(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+
+// ---------------------------------------------------------------- setup
+(async () => {
+  info = await cb.info();
+  $('#name').value = LS.get('name', info.computerName || 'Computer');
+  $('#audio').checked = LS.get('audio', '1') === '1';
+  $('#viewctl').checked = $('#viewctl2').checked = LS.get('viewctl', '0') === '1';
+  renderLims(await cb.lims());
+  cb.onLims(renderLims);
+  checkPerms();
+})();
+$('#back').onclick = (e) => { e.preventDefault(); if (active) stop(); cb.mode('home'); window.close(); };
+
+function renderLims(list) {
+  const box = $('#lims');
+  if (active) return;
+  box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<p class="muted">Nessuna LIM trovata. Controlla che sulla LIM sia aperta l\'app CastBoard in modalità LIM e che siate sulla stessa rete Wi-Fi.</p>'; return; }
+  for (const l of list) {
+    const b = document.createElement('button'); b.className = 'lim' + (lim && lim.host === l.host && lim.port === l.port ? ' sel' : '');
+    b.innerHTML = '<span class="dot"></span><b></b>'; b.querySelector('b').textContent = l.name;
+    b.onclick = async () => {
+      const pins = JSON.parse(LS.get('pins', '{}'));
+      const p = await askPin(l.name, pins[l.name]);
+      if (!p) return;
+      pins[l.name] = p; LS.set('pins', JSON.stringify(pins));
+      lim = l; pin = p;
+      [...box.children].forEach((c) => c.classList.remove('sel')); b.classList.add('sel');
+      $('#opts').hidden = false; loadScreens();
+    };
+    box.appendChild(b);
+  }
+}
+
+async function loadScreens() {
+  const s = await cb.screens();
+  screenId = screenId || (s[0] && s[0].id);
+  $('#screensBox').hidden = s.length < 2;
+  const box = $('#screens'); box.innerHTML = '';
+  for (const x of s) {
+    const b = document.createElement('button'); b.className = 'screen' + (x.id === screenId ? ' sel' : '');
+    b.innerHTML = '<img alt=""><span></span>'; b.querySelector('img').src = x.thumb; b.querySelector('span').textContent = x.name;
+    b.onclick = () => { screenId = x.id; [...box.children].forEach((c) => c.classList.remove('sel')); b.classList.add('sel'); };
+    box.appendChild(b);
+  }
+}
+
+async function checkPerms() {
+  const p = await cb.permissions(), n = $('#permNote');
+  const parts = [];
+  if (p.screen && p.screen !== 'granted' && p.screen !== 'not-determined')
+    parts.push('<b>Registrazione schermo non consentita.</b> Attiva CastBoard in Impostazioni di Sistema › Privacy e sicurezza › Registrazione schermo e audio, poi riapri l\'app.<br><button class="btn ghost" data-s="screen">Apri impostazioni</button>');
+  if (!p.accessibility)
+    parts.push('<b>Tocco e tastiera dalla LIM:</b> consenti a CastBoard il controllo del computer in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità.<br><button class="btn ghost" data-s="ax">Apri impostazioni</button>');
+  n.innerHTML = parts.join('<hr style="border:0;border-top:1px solid #fed7aa">');
+  n.hidden = !parts.length;
+  n.querySelectorAll('button').forEach((b) => b.onclick = () => cb.openSettings(b.dataset.s));
+  return p;
+}
+
+// ---------------------------------------------------------------- avvio
+$('#start').onclick = async () => {
+  if (!lim) return;
+  LS.set('name', $('#name').value.trim()); LS.set('audio', $('#audio').checked ? '1' : '0');
+  const wantAudio = $('#audio').checked;
+  $('#start').disabled = true;
+  try {
+    await cb.setCapture({ sourceId: screenId, audio: wantAudio });
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: wantAudio }); }
+    catch (e) {
+      if (!wantAudio) throw e;
+      await cb.setCapture({ sourceId: screenId, audio: false });     // audio di sistema non disponibile: solo video
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+    }
+  } catch (e) {
+    $('#start').disabled = false;
+    const p = await checkPerms();
+    if (!$('#permNote').hidden) return;
+    alert('Impossibile catturare lo schermo: ' + e.message);
+    return;
+  }
+  const vt = stream.getVideoTracks()[0];
+  try { await vt.applyConstraints({ width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 30 } }); } catch {}
+  vt.contentHint = 'detail';
+  vt.addEventListener('ended', stop);
+  for (const at of stream.getAudioTracks()) at.contentHint = 'music';
+  active = true;
+  $('#setup').hidden = true; $('#live').hidden = false; $('#limName').textContent = lim.name;
+  const at = stream.getAudioTracks().length;
+  dot('Audio', at ? 'ok' : (wantAudio ? 'warn' : ''), at ? 'Audio del computer incluso' : (wantAudio ? 'Audio del sistema non disponibile su questo computer' : 'Audio disattivato'));
+  cb.awake(true);
+  connect();
+};
+$('#stop').onclick = stop;
+
+function stop() {
+  if (!active) return;
+  active = false;
+  wsSend({ type: 'bye' });
+  clearTimeout(reconnectT); clearTimeout(discT);
+  try { pc && pc.close(); } catch {} pc = null;
+  for (const id of [...vpcs.keys()]) closeViewer(id);
+  if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null;
+  try { ws && ws.close(); } catch {} ws = null;
+  cb.releaseAll(); cb.awake(false);
+  $('#live').hidden = true; $('#setup').hidden = false; $('#start').disabled = false;
+  cb.lims().then(renderLims);
+}
+
+// ---------------------------------------------------------------- segnalazione
+function idKey() { return 'id_' + lim.host + ':' + lim.port; }
+function connect() {
+  clearTimeout(reconnectT);
+  ws = new WebSocket(`ws://${lim.host}:${lim.port}/ws`);
+  const me = ws;
+  ws.onopen = () => wsSend({ type: 'hello', role: 'sender', pin, name: LS.get('name', 'Computer') || 'Computer', id: LS.get(idKey(), null) });
+  ws.onmessage = (e) => onMsg(JSON.parse(e.data));
+  ws.onclose = () => { if (me !== ws || !active) return; dot('Link', 'warn', 'Rete interrotta – riconnessione automatica…'); reconnectT = setTimeout(connect, 1500); };
+}
+let lastCap = null;
+async function inputCap() {
+  if (!active) return;
+  const p = await cb.permissions();
+  if (p.accessibility !== lastCap) { lastCap = p.accessibility; wsSend({ type: 'input-cap', on: !!p.accessibility }); }
+  dot('Touch', p.accessibility ? 'ok' : 'warn', p.accessibility ? 'Tocco e tastiera dalla LIM attivi' : 'Tocco dalla LIM: consenti l\'Accessibilità a CastBoard');
+}
+setInterval(inputCap, 3000);
+
+function onMsg(m) {
+  switch (m.type) {
+    case 'welcome':
+      LS.set(idKey(), m.id); ice = m.iceServers || [];
+      lastCap = null; inputCap(); showWatchQr(); sendMeta();
+      for (const v of (m.viewers || [])) offerViewer(v);
+      if (m.receiverOnline) offer(); else dot('Link', 'warn', 'In attesa che la LIM sia pronta…');
+      break;
+    case 'receiver-ready': offer(); break;
+    case 'receiver-gone': dot('Link', 'warn', 'La LIM non è connessa – in attesa…'); break;
+    case 'signal': if (m.from === 'receiver' || !m.from) onSignal(m.data); else onViewerSignal(m.from, m.data); break;
+    case 'viewer-joined': offerViewer(m.id); break;
+    case 'viewer-left': closeViewer(m.id); break;
+    case 'input': if (m.ev) cb.input(m.ev); break;
+    case 'kicked': stop(); alert('La LIM ha chiuso la tua condivisione.'); break;
+    case 'error':
+      if (m.code === 'bad-pin') {
+        const pins = JSON.parse(LS.get('pins', '{}')); delete pins[lim.name]; LS.set('pins', JSON.stringify(pins));
+        stop(); alert('PIN errato: controlla quello mostrato sulla LIM.');
+      } else if (m.code === 'full') { stop(); alert('La LIM mostra già il numero massimo di dispositivi.'); }
+      break;
+  }
+}
+
+// ---------------------------------------------------------------- WebRTC
+function musicSdp(desc) {
+  let sdp = desc.sdp; const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i); if (!m) return desc;
+  const pt = m[1], re = new RegExp('a=fmtp:' + pt + ' ([^\\r\\n]*)'), cur = sdp.match(re), params = {};
+  if (cur) for (const kv of cur[1].split(';')) { const [k, v] = kv.split('='); if (k) params[k.trim()] = (v || '').trim(); }
+  Object.assign(params, { stereo: '1', 'sprop-stereo': '1', maxaveragebitrate: '256000', maxplaybackrate: '48000', usedtx: '0', useinbandfec: '1' });
+  const line = 'a=fmtp:' + pt + ' ' + Object.entries(params).map(([k, v]) => k + '=' + v).join(';');
+  sdp = cur ? sdp.replace(re, line) : sdp.replace(m[0], m[0] + '\r\n' + line);
+  return { type: desc.type, sdp };
+}
+async function setBitrates(p, video) {
+  for (const s of p.getSenders()) {
+    if (!s.track) continue;
+    const prm = s.getParameters(); if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
+    prm.encodings[0].maxBitrate = s.track.kind === 'audio' ? 256000 : video;
+    if (s.track.kind === 'video') prm.degradationPreference = 'maintain-resolution';
+    try { await s.setParameters(prm); } catch {}
+  }
+}
+async function offer() {
+  if (!active || !stream) return;
+  clearTimeout(discT);
+  try { pc && pc.close(); } catch {}
+  session = Date.now(); const my = session; candQ = [];
+  pc = new RTCPeerConnection({ iceServers: ice });
+  const cur = pc;
+  for (const tr of stream.getTracks()) pc.addTrack(tr, stream);
+  pc.onicecandidate = (e) => { if (e.candidate) wsSend({ type: 'signal', data: { session: my, candidate: e.candidate } }); };
+  pc.onconnectionstatechange = () => {
+    if (cur !== pc) return;
+    const s = pc.connectionState;
+    if (s === 'connected') { dot('Link', 'ok', 'In onda sulla LIM'); setBitrates(pc, 8e6); sendMeta(); }
+    else if (s === 'connecting') dot('Link', 'warn', 'Connessione alla LIM…');
+    else if (s === 'disconnected') { dot('Link', 'warn', 'Segnale debole – la LIM mantiene l\'ultima immagine…'); discT = setTimeout(() => { if (cur === pc && pc.connectionState !== 'connected') offer(); }, 4000); }
+    else if (s === 'failed') { dot('Link', 'err', 'Connessione persa – nuovo tentativo…'); setTimeout(() => { if (cur === pc) offer(); }, 1000); }
+  };
+  await pc.setLocalDescription(musicSdp(await pc.createOffer()));
+  wsSend({ type: 'signal', data: { session: my, sdp: pc.localDescription } });
+}
+async function onSignal(d) {
+  if (!pc || d.session !== session) return;
+  try {
+    if (d.sdp && d.sdp.type === 'answer') { await pc.setRemoteDescription(d.sdp); for (const c of candQ.splice(0)) await pc.addIceCandidate(c).catch(() => {}); }
+    else if (d.candidate) { if (pc.remoteDescription) await pc.addIceCandidate(d.candidate).catch(() => {}); else candQ.push(d.candidate); }
+  } catch (e) { console.warn(e); }
+}
+function sendMeta() {
+  const st = stream && stream.getVideoTracks()[0] && stream.getVideoTracks()[0].getSettings();
+  if (st) wsSend({ type: 'meta', meta: { surface: 'monitor', w: st.width, h: st.height, viewerControl: $('#viewctl2').checked, platform: 'desktop' } });
+}
+for (const id of ['#viewctl', '#viewctl2']) $(id).onchange = (e) => {
+  const on = e.target.checked; $('#viewctl').checked = $('#viewctl2').checked = on; LS.set('viewctl', on ? '1' : '0'); sendMeta();
+};
+
+// ---------------------------------------------------------------- spettatori (telefoni e tablet)
+function viewersCount() {
+  const n = [...vpcs.values()].filter((v) => v.pc.connectionState === 'connected').length;
+  dot('View', n ? 'ok' : '', n ? `${n} ${n === 1 ? 'telefono o tablet sta' : 'telefoni o tablet stanno'} guardando` : 'Nessun telefono sta guardando');
+}
+async function offerViewer(vid) {
+  if (!active || !stream) return;
+  closeViewer(vid, true);
+  const session = Date.now(), v = { pc: new RTCPeerConnection({ iceServers: ice }), session, q: [] };
+  vpcs.set(vid, v);
+  const p = v.pc;
+  for (const tr of stream.getTracks()) p.addTrack(tr, stream);
+  p.onicecandidate = (e) => { if (e.candidate) wsSend({ type: 'signal', to: vid, data: { session, candidate: e.candidate } }); };
+  p.onconnectionstatechange = () => {
+    if (vpcs.get(vid) !== v) return;
+    viewersCount();
+    if (p.connectionState === 'connected') setBitrates(p, 2.5e6);
+    if (p.connectionState === 'failed') setTimeout(() => { if (vpcs.get(vid) === v) offerViewer(vid); }, 2000);
+  };
+  await p.setLocalDescription(musicSdp(await p.createOffer()));
+  wsSend({ type: 'signal', to: vid, data: { session, sdp: p.localDescription } });
+}
+function closeViewer(vid, quiet) { const v = vpcs.get(vid); if (!v) return; vpcs.delete(vid); try { v.pc.close(); } catch {} if (!quiet) viewersCount(); }
+async function onViewerSignal(vid, d) {
+  const v = vpcs.get(vid); if (!v || d.session !== v.session) return;
+  try {
+    if (d.sdp && d.sdp.type === 'answer') { await v.pc.setRemoteDescription(d.sdp); for (const c of v.q.splice(0)) await v.pc.addIceCandidate(c).catch(() => {}); }
+    else if (d.candidate) { if (v.pc.remoteDescription) await v.pc.addIceCandidate(d.candidate).catch(() => {}); else v.q.push(d.candidate); }
+  } catch (e) { console.warn(e); }
+}
+function showWatchQr() {
+  fetch(`http://${lim.host}:${lim.port}/api/watchqr?pin=${encodeURIComponent(pin)}`).then((r) => r.ok ? r.json() : null).then((j) => {
+    if (!j) return; $('#watchQr').src = j.qr; $('#watchBox').hidden = false;
+  }).catch(() => {});
+}
+</script>
+</body>
+</html>

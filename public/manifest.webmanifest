@@ -1,0 +1,14 @@
+{
+  "name": "CastBoard – Guarda",
+  "short_name": "CastBoard",
+  "start_url": "/watch",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05070c",
+  "theme_color": "#08173a",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

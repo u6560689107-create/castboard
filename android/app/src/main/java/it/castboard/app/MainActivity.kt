@@ -5,6 +5,9 @@ import android.content.Intent
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.widget.LinearLayout
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -34,6 +37,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvTouch: TextView
 
     private val prefs by lazy { getSharedPreferences("cb", MODE_PRIVATE) }
+
+    // ---- LIM trovate in rete (Bonjour / mDNS)
+    data class Lim(val name: String, val host: String, val http: Int, val https: Int)
+    private val found = LinkedHashMap<String, Lim>()
+    private var nsd: NsdManager? = null
+    private var discovery: NsdManager.DiscoveryListener? = null
+    private val resolveQueue = ArrayDeque<NsdServiceInfo>()
+    private var resolving = false
+    private var multicast: android.net.wifi.WifiManager.MulticastLock? = null
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
         override fun run() { refresh(); handler.postDelayed(this, 1000) }
@@ -96,7 +108,89 @@ class MainActivity : AppCompatActivity() {
             findViewById<Button>(R.id.btnTouch).visibility = android.view.View.GONE
             tvTouch.visibility = android.view.View.GONE
         }
+        findViewById<Button>(R.id.btnWatch).setOnClickListener { openWatch() }
         handleIntent(intent)
+    }
+
+    // ------------------------------------------------------------ scoperta LIM
+    private fun startDiscovery() {
+        if (discovery != null) return
+        val wm = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+        multicast = wm.createMulticastLock("castboard").apply { setReferenceCounted(false); acquire() }
+        val m = getSystemService(NsdManager::class.java); nsd = m
+        val l = object : NsdManager.DiscoveryListener {
+            override fun onServiceFound(s: NsdServiceInfo) { handler.post { resolveQueue.addLast(s); nextResolve() } }
+            override fun onServiceLost(s: NsdServiceInfo) { handler.post { found.remove(s.serviceName); renderLims() } }
+            override fun onDiscoveryStarted(t: String) {}
+            override fun onDiscoveryStopped(t: String) {}
+            override fun onStartDiscoveryFailed(t: String, e: Int) { handler.post { discovery = null } }
+            override fun onStopDiscoveryFailed(t: String, e: Int) {}
+        }
+        discovery = l
+        try { m.discoverServices("_castboard._tcp", NsdManager.PROTOCOL_DNS_SD, l) } catch (_: Exception) { discovery = null }
+    }
+
+    private fun stopDiscovery() {
+        discovery?.let { try { nsd?.stopServiceDiscovery(it) } catch (_: Exception) {} }
+        discovery = null
+        try { multicast?.release() } catch (_: Exception) {}
+    }
+
+    @Suppress("DEPRECATION")
+    private fun nextResolve() {
+        val m = nsd ?: return
+        if (resolving || resolveQueue.isEmpty()) return
+        resolving = true
+        val s = resolveQueue.removeFirst()
+        try {
+            m.resolveService(s, object : NsdManager.ResolveListener {
+                override fun onResolveFailed(si: NsdServiceInfo, e: Int) { handler.post { resolving = false; nextResolve() } }
+                override fun onServiceResolved(si: NsdServiceInfo) {
+                    handler.post {
+                        val host = si.host?.hostAddress
+                        val https = si.attributes["https"]?.let { String(it) }?.toIntOrNull() ?: 8443
+                        if (host != null && !host.contains(':')) {
+                            found[si.serviceName] = Lim(si.serviceName, host, si.port, https); renderLims()
+                        }
+                        resolving = false; nextResolve()
+                    }
+                }
+            })
+        } catch (_: Exception) { resolving = false }
+    }
+
+    private fun renderLims() {
+        val box = findViewById<LinearLayout>(R.id.limList)
+        box.removeAllViews()
+        findViewById<TextView>(R.id.tvLims).text =
+            if (found.isEmpty()) "Cerco le LIM sulla rete… (stessa Wi-Fi della LIM)" else "LIM trovate in rete: toccane una"
+        val current = etServer.text.toString()
+        for (l in found.values) {
+            val b = Button(this)
+            val sel = current == "${l.host}:${l.https}"
+            b.text = (if (sel) "✓ " else "📺 ") + l.name
+            b.isAllCaps = false
+            b.setOnClickListener {
+                etServer.setText("${l.host}:${l.https}")
+                prefs.edit().putInt("http_${l.host}", l.http).apply()
+                savePrefs(); renderLims()
+                if (etPin.text.isNullOrBlank()) { etPin.requestFocus(); toast("Scrivi il PIN che vedi sulla LIM") }
+            }
+            box.addView(b)
+        }
+    }
+
+    // ------------------------------------------------------------ Guarda
+    private fun openWatch() {
+        val server = etServer.text.toString().trim()
+        val pin = etPin.text.toString().trim()
+        if (server.isEmpty()) { toast("Scegli prima una LIM dall'elenco o scansiona il QR"); return }
+        if (pin.length < 4) { toast("Inserisci il PIN mostrato sulla LIM"); return }
+        savePrefs()
+        val host = server.substringBefore(":")
+        val http = prefs.getInt("http_$host", 8080)
+        startActivity(Intent(this, WatchActivity::class.java)
+            .putExtra("url", "http://$host:$http/watch?pin=" + Uri.encode(pin)))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -104,8 +198,8 @@ class MainActivity : AppCompatActivity() {
         handleIntent(intent)
     }
 
-    override fun onResume() { super.onResume(); handler.post(ticker) }
-    override fun onPause() { super.onPause(); handler.removeCallbacks(ticker) }
+    override fun onResume() { super.onResume(); handler.post(ticker); startDiscovery(); renderLims() }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(ticker); stopDiscovery() }
 
     private fun handleIntent(i: Intent?) {
         val u = i?.data ?: return

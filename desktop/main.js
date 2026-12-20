@@ -1,0 +1,241 @@
+'use strict';
+/*
+ * CastBoard – app desktop per Mac e Windows.
+ *  • «Usa come LIM»: questo computer diventa il ricevitore (server integrato, schermo intero).
+ *  • «Condividi»: trova da sola le LIM in rete e ci trasmette schermo e audio; riceve tocco e tastiera.
+ *  • «Guarda»: mostra in una finestra quello che si sta proiettando su una LIM.
+ * Nessun browser, nessun indirizzo da scrivere.
+ */
+const { app, BrowserWindow, ipcMain, desktopCapturer, session, powerSaveBlocker, screen,
+  systemPreferences, shell, Menu, globalShortcut, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+// Audio del sistema anche su macOS (ScreenCaptureKit), qualità e autoplay
+app.commandLine.appendSwitch('enable-features', 'MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+
+const isMac = process.platform === 'darwin';
+const PREFS = () => path.join(app.getPath('userData'), 'prefs.json');
+let prefs = {};
+function loadPrefs() { try { prefs = JSON.parse(fs.readFileSync(PREFS(), 'utf8')); } catch { prefs = {}; } }
+function savePrefs() { try { fs.writeFileSync(PREFS(), JSON.stringify(prefs, null, 2)); } catch {} }
+
+let home = null, limWin = null, shareWin = null;
+const watchWins = new Set();
+let server = null, limInfo = null;
+let awakeId = null;
+
+// ------------------------------------------------------------------ scoperta LIM (Bonjour)
+let bonjour = null, browser = null;
+const lims = new Map();   // chiave -> { name, host, port, https }
+function startDiscovery() {
+  if (browser) { browser.update(); return; }
+  try {
+    const { Bonjour } = require('bonjour-service');
+    bonjour = new Bonjour();
+    browser = bonjour.find({ type: 'castboard' });
+    const key = (s) => s.name + '@' + (s.host || '');
+    browser.on('up', (s) => {
+      const ip = (s.addresses || []).find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));
+      if (!ip) return;
+      lims.set(key(s), { name: s.name, host: ip, port: s.port, https: Number((s.txt || {}).https) || 8443 });
+      pushLims();
+    });
+    browser.on('down', (s) => { lims.delete(key(s)); pushLims(); });
+    setInterval(() => { try { browser.update(); } catch {} }, 5000);
+  } catch (e) { console.error('scoperta', e); }
+}
+function limList() {
+  const l = [...lims.values()];
+  if (limInfo) l.unshift({ name: limInfo.name + ' (questo computer)', host: '127.0.0.1', port: limInfo.httpPort, https: limInfo.httpsPort, self: true });
+  const seen = new Set();
+  return l.filter((x) => { const k = x.host + ':' + x.port; if (seen.has(k)) return false; seen.add(k); return true; });
+}
+function pushLims() {
+  for (const w of [home, shareWin]) if (w && !w.isDestroyed()) w.webContents.send('lims', limList());
+}
+
+// ------------------------------------------------------------------ finestre
+function winOpts(extra) {
+  return {
+    backgroundColor: '#08173a', show: false, autoHideMenuBar: true, icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+    ...extra
+  };
+}
+function openHome() {
+  if (home && !home.isDestroyed()) { home.show(); home.focus(); return; }
+  home = new BrowserWindow(winOpts({ width: 880, height: 620, minWidth: 720, minHeight: 540, title: 'CastBoard' }));
+  home.loadFile(path.join(__dirname, 'ui', 'home.html'));
+  home.once('ready-to-show', () => home.show());
+  home.on('closed', () => { home = null; });
+}
+
+async function startLim() {
+  try {
+    if (!server) {
+      process.env.CB_DATA_DIR = path.join(app.getPath('userData'), 'lim');
+      server = require('./server/server.js');
+    }
+    const r = await server.start();
+    const os = require('os');
+    limInfo = { ...r, name: os.hostname().replace(/\.local$/, '') };
+    try { limInfo.name = JSON.parse(fs.readFileSync(path.join(process.env.CB_DATA_DIR, 'config.json'), 'utf8')).deviceName || limInfo.name; } catch {}
+  } catch (e) {
+    dialog.showErrorBox('CastBoard', 'Impossibile avviare la modalità LIM: ' + e.message +
+      '\nForse un\'altra copia di CastBoard è già aperta come LIM su questo computer.');
+    return;
+  }
+  keepAwake(true);
+  if (!limWin || limWin.isDestroyed()) {
+    const d = screen.getPrimaryDisplay();
+    limWin = new BrowserWindow(winOpts({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
+      fullscreen: true, kiosk: !isMac, title: 'CastBoard – LIM' }));
+    limWin.loadURL(`http://localhost:${limInfo.httpPort}/`);
+    limWin.once('ready-to-show', () => limWin.show());
+    limWin.on('closed', () => { limWin = null; if (!shareWin) keepAwake(false); openHome(); });
+  } else limWin.show();
+  if (home) home.hide();
+  pushLims();
+}
+
+function openShare() {
+  if (shareWin && !shareWin.isDestroyed()) { shareWin.show(); shareWin.focus(); return; }
+  shareWin = new BrowserWindow(winOpts({ width: 520, height: 820, minWidth: 440, minHeight: 600, title: 'CastBoard – Condividi' }));
+  shareWin.loadFile(path.join(__dirname, 'ui', 'share.html'));
+  shareWin.once('ready-to-show', () => shareWin.show());
+  shareWin.on('closed', () => { shareWin = null; releaseAll(); if (!limWin) { keepAwake(false); openHome(); } });
+  startDiscovery();
+}
+
+function openWatch(lim, pin) {
+  const w = new BrowserWindow(winOpts({ width: 1100, height: 700, title: 'CastBoard – ' + lim.name }));
+  w.loadURL(`http://${lim.host}:${lim.port}/watch?pin=${encodeURIComponent(pin || '')}`);
+  w.once('ready-to-show', () => w.show());
+  watchWins.add(w); w.on('closed', () => watchWins.delete(w));
+}
+
+function keepAwake(on) {
+  if (on && awakeId === null) awakeId = powerSaveBlocker.start('prevent-display-sleep');
+  if (!on && awakeId !== null) { powerSaveBlocker.stop(awakeId); awakeId = null; }
+}
+
+// ------------------------------------------------------------------ cattura schermo
+const capture = { sourceId: null, audio: true, display: null };
+function setupCapture() {
+  session.defaultSession.setDisplayMediaRequestHandler(async (_req, callback) => {
+    try {
+      const srcs = await desktopCapturer.getSources({ types: ['screen'] });
+      const src = srcs.find((s) => s.id === capture.sourceId) || srcs[0];
+      const res = { video: src };
+      if (capture.audio) res.audio = 'loopback';
+      capture.display = screen.getAllDisplays().find((d) => String(d.id) === String(src.display_id)) || screen.getPrimaryDisplay();
+      callback(res);
+    } catch (e) { callback({}); }
+  });
+}
+
+// ------------------------------------------------------------------ tocco e tastiera sul computer
+let robot = null;
+function getRobot() {
+  if (robot) return robot;
+  try { robot = require('@jitsi/robotjs'); robot.setMouseDelay(0); robot.setKeyboardDelay(0); } catch (e) { console.error('robotjs', e); }
+  return robot;
+}
+let axAsked = false;
+function canInject() {
+  if (!isMac) return true;
+  if (systemPreferences.isTrustedAccessibilityClient(false)) return true;
+  if (!axAsked) { axAsked = true; systemPreferences.isTrustedAccessibilityClient(true); }
+  return false;
+}
+function toScreen(x, y) {
+  const d = capture.display || screen.getPrimaryDisplay(), b = d.bounds;
+  let p = { x: Math.round(b.x + Math.min(1, Math.max(0, x)) * (b.width - 1)), y: Math.round(b.y + Math.min(1, Math.max(0, y)) * (b.height - 1)) };
+  if (process.platform === 'win32') p = screen.dipToScreenPoint(p);
+  return p;
+}
+const KEYS = { Enter: 'enter', Backspace: 'backspace', Tab: 'tab', Escape: 'escape', Delete: 'delete', ArrowLeft: 'left',
+  ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'home', End: 'end' };
+const pressed = new Set();
+function inject(ev) {
+  const r = getRobot(); if (!r || !canInject()) return;
+  try {
+    const btn = ev.b === 2 ? 'right' : 'left';
+    switch (ev.t) {
+      case 'move': { const p = toScreen(ev.x, ev.y); r.moveMouse(p.x, p.y); break; }
+      case 'down': { const p = toScreen(ev.x, ev.y); r.moveMouse(p.x, p.y); r.mouseToggle('down', btn); pressed.add(btn); break; }
+      case 'up': if (pressed.has(btn)) { r.mouseToggle('up', btn); pressed.delete(btn); } break;
+      case 'scroll': {
+        const u = isMac ? 40 : 120, dx = Math.max(-10, Math.min(10, ev.dx | 0)), dy = Math.max(-10, Math.min(10, ev.dy | 0));
+        if (dx || dy) r.scrollMouse(isMac ? -dx * u : dx * u, dy * u);
+        break;
+      }
+      case 'text': if (ev.s) r.typeString(String(ev.s).slice(0, 500)); break;
+      case 'key': {
+        const k = KEYS[ev.k] || (String(ev.k || '').length === 1 ? String(ev.k).toLowerCase() : null);
+        if (!k) break;
+        if (ev.mod === 'cmd' || ev.mod === 'ctrl') r.keyTap(k, isMac ? 'command' : 'control'); else r.keyTap(k);
+        break;
+      }
+    }
+  } catch (e) { console.error('input', e.message); }
+}
+function releaseAll() { const r = getRobot(); if (!r) return; for (const b of pressed) { try { r.mouseToggle('up', b); } catch {} } pressed.clear(); }
+
+// ------------------------------------------------------------------ IPC
+ipcMain.handle('info', () => ({
+  platform: process.platform, version: app.getVersion(), prefs,
+  computerName: require('os').hostname().replace(/\.local$/, ''), limRunning: !!limWin
+}));
+ipcMain.handle('set-prefs', (_e, p) => { Object.assign(prefs, p || {}); savePrefs(); return prefs; });
+ipcMain.handle('mode', (_e, m) => {
+  if (m === 'lim') return startLim();
+  if (m === 'share') { openShare(); if (home) home.hide(); return; }
+  if (m === 'home') openHome();
+});
+ipcMain.handle('lims', () => { startDiscovery(); return limList(); });
+ipcMain.handle('watch', (_e, lim, pin) => openWatch(lim, pin));
+ipcMain.handle('screens', async () => {
+  const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 320, height: 180 } });
+  return srcs.map((s, i) => ({ id: s.id, name: srcs.length > 1 ? 'Schermo ' + (i + 1) : 'Schermo intero', thumb: s.thumbnail.toDataURL() }));
+});
+ipcMain.handle('set-capture', (_e, c) => { Object.assign(capture, c || {}); return true; });
+ipcMain.handle('awake', (_e, on) => { keepAwake(!!on || !!limWin); return true; });
+ipcMain.handle('permissions', () => {
+  if (!isMac) return { screen: 'granted', accessibility: true };
+  return { screen: systemPreferences.getMediaAccessStatus('screen'), accessibility: systemPreferences.isTrustedAccessibilityClient(false) };
+});
+ipcMain.handle('open-settings', (_e, what) => {
+  if (!isMac) return;
+  const pane = what === 'screen' ? 'Privacy_ScreenCapture' : 'Privacy_Accessibility';
+  if (what !== 'screen') systemPreferences.isTrustedAccessibilityClient(true);
+  shell.openExternal('x-apple.systempreferences:com.apple.preference.security?' + pane);
+});
+ipcMain.on('input', (_e, ev) => inject(ev));
+ipcMain.on('release-all', () => releaseAll());
+
+// ------------------------------------------------------------------ avvio
+app.whenReady().then(() => {
+  loadPrefs();
+  setupCapture();
+  const tmpl = [
+    ...(isMac ? [{ role: 'appMenu' }] : []),
+    { label: 'CastBoard', submenu: [
+      { label: 'Schermata iniziale', accelerator: 'CmdOrCtrl+Shift+H', click: () => { if (limWin) limWin.close(); openHome(); } },
+      { label: 'Esci dalla modalità LIM', accelerator: 'CmdOrCtrl+Shift+E', click: () => { if (limWin) limWin.close(); } },
+      { type: 'separator' }, { role: 'quit', label: 'Esci da CastBoard' }] },
+    { role: 'editMenu' }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(tmpl));
+  globalShortcut.register('CmdOrCtrl+Shift+E', () => { if (limWin) limWin.close(); });
+  startDiscovery();
+  if (prefs.autoLim) startLim(); else openHome();
+});
+app.on('second-instance', () => { if (limWin) limWin.show(); else openHome(); });
+app.on('activate', () => { if (!home && !limWin && !shareWin) openHome(); });
+app.on('window-all-closed', () => { app.quit(); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); releaseAll(); try { server && server.stop(); } catch {} try { bonjour && bonjour.destroy(); } catch {} });
