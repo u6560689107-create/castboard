@@ -138,6 +138,7 @@ dialog input,dialog select{font:inherit;padding:.65rem .8rem;border-radius:.55re
     </div>
     <div class="meta"><b>IP</b><span id="ip">–</span></div>
     <div class="meta"><b>MAC</b><span id="mac">–</span></div>
+    <button class="tb-btn app-only" id="btnShare" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M12 7v6M9 10l3-3 3 3"/></svg>Condividi schermo</button>
     <button class="tb-btn" id="btnSettings"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>Impostazioni</button>
     <button class="tb-btn" id="btnTheme"><span class="radio"><i></i></span>Tema 2</button>
     <button class="tb-btn" id="btnFull" title="Schermo intero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -349,6 +350,8 @@ $('#btnTheme').onclick = () => {
   wsSend({ type: 'settings', settings: { theme: t } });
 };
 $('#btnFull').onclick = toggleFull;
+// Dentro l'app CastBoard (Mac/Windows): pulsante per condividere lo schermo di questo computer
+if (window.cb) { $('#btnShare').hidden = false; $('#btnShare').onclick = () => window.cb.mode('share'); }
 function toggleFull() {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen?.().catch(() => {});

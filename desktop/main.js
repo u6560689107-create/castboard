@@ -80,7 +80,18 @@ async function ensureServer() {
     process.env.CB_DATA_DIR = path.join(app.getPath('userData'), 'lim');
     server = require('./server/server.js');
   }
-  const r = await server.start();
+  let r;
+  try { r = await server.start(); }
+  catch (e) {
+    // Porta già occupata da un CastBoard avviato in altro modo (es. avvia.command): usa quello
+    const http = require('http');
+    const ok = await new Promise((res) => {
+      http.get('http://127.0.0.1:8080/api/public', (resp) => { let d = ''; resp.on('data', (c) => d += c); resp.on('end', () => { try { res(JSON.parse(d)); } catch { res(null); } }); })
+        .on('error', () => res(null));
+    });
+    if (!ok) throw e;
+    r = { httpPort: 8080, httpsPort: 8443, pin: null };
+  }
   if (!limInfo) {
     const os = require('os');
     limInfo = { ...r, name: os.hostname().replace(/\.local$/, '') };
@@ -99,12 +110,12 @@ async function startLim() {
   }
   keepAwake(true);
   if (!limWin || limWin.isDestroyed()) {
-    const d = screen.getPrimaryDisplay();
-    limWin = new BrowserWindow(winOpts({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
-      fullscreen: true, kiosk: !isMac, title: 'CastBoard – LIM' }));
+    const d = screen.getPrimaryDisplay().workArea;
+    limWin = new BrowserWindow(winOpts({ x: d.x, y: d.y, width: d.width, height: d.height, minWidth: 900, minHeight: 600,
+      fullscreen: !!prefs.autoLim, title: 'CastBoard' }));
     limWin.loadURL(`http://localhost:${limInfo.httpPort}/`);
-    limWin.once('ready-to-show', () => limWin.show());
-    limWin.on('closed', () => { limWin = null; if (!shareWin) keepAwake(false); openHome(); });
+    limWin.once('ready-to-show', () => { limWin.show(); if (!prefs.autoLim) limWin.maximize(); });
+    limWin.on('closed', () => { limWin = null; if (!shareWin) keepAwake(false); });
   } else limWin.show();
   if (home) home.hide();
   pushLims();
@@ -202,7 +213,8 @@ ipcMain.handle('info', () => ({
 ipcMain.handle('set-prefs', (_e, p) => { Object.assign(prefs, p || {}); savePrefs(); return prefs; });
 ipcMain.handle('mode', (_e, m) => {
   if (m === 'lim') return startLim();
-  if (m === 'share') { openShare(); if (home) home.hide(); return; }
+  if (m === 'share') { if (limWin && limWin.isFullScreen()) limWin.setFullScreen(false); openShare(); if (home) home.hide(); return; }
+  if (m === 'fullscreen') { if (limWin) limWin.setFullScreen(!limWin.isFullScreen()); return; }
   if (m === 'home') openHome();
 });
 ipcMain.handle('lims', () => { startDiscovery(); return limList(); });
@@ -237,15 +249,16 @@ app.whenReady().then(() => {
   const tmpl = [
     ...(isMac ? [{ role: 'appMenu' }] : []),
     { label: 'CastBoard', submenu: [
-      { label: 'Schermata iniziale', accelerator: 'CmdOrCtrl+Shift+H', click: () => { if (limWin) limWin.close(); openHome(); } },
-      { label: 'Esci dalla modalità LIM', accelerator: 'CmdOrCtrl+Shift+E', click: () => { if (limWin) limWin.close(); } },
+      { label: 'Condividi lo schermo…', accelerator: 'CmdOrCtrl+Shift+S', click: () => openShare() },
+      { label: 'Guarda una LIM…', click: () => openHome() },
+      { label: 'Schermo intero', accelerator: isMac ? 'Ctrl+Cmd+F' : 'F11', click: () => { if (limWin) limWin.setFullScreen(!limWin.isFullScreen()); } },
       { type: 'separator' }, { role: 'quit', label: 'Esci da CastBoard' }] },
     { role: 'editMenu' }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(tmpl));
-  globalShortcut.register('CmdOrCtrl+Shift+E', () => { if (limWin) limWin.close(); });
+  globalShortcut.register('CmdOrCtrl+Shift+E', () => { if (limWin && limWin.isFullScreen()) limWin.setFullScreen(false); });
   startDiscovery();
-  if (prefs.autoLim) startLim(); else openHome();
+  startLim();   // si apre direttamente sulla schermata della LIM (IP, MAC, PIN, QR)
 });
 app.on('second-instance', () => { if (limWin) limWin.show(); else openHome(); });
 app.on('activate', () => { if (!home && !limWin && !shareWin) openHome(); });

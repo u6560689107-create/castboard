@@ -197,7 +197,7 @@ function connect() {
   clearTimeout(reconnectT);
   ws = new WebSocket(`ws://${lim.host}:${lim.port}/ws`);
   const me = ws;
-  ws.onopen = () => wsSend({ type: 'hello', role: 'sender', pin, name: LS.get('name', 'Computer') || 'Computer', id: LS.get(idKey(), null) });
+  ws.onopen = () => wsSend({ type: 'hello', role: 'sender', pin, name: LS.get('name', 'Computer') || 'Computer', id: LS.get(idKey(), null), viewersOnly: !!lim.self });
   ws.onmessage = (e) => onMsg(JSON.parse(e.data));
   ws.onclose = () => { if (me !== ws || !active) return; dot('Link', 'warn', 'Rete interrotta – riconnessione automatica…'); reconnectT = setTimeout(connect, 1500); };
 }
@@ -220,7 +220,7 @@ function onMsg(m) {
       else if (lim.self) dot('Link', 'ok', 'Pronto: inquadra il QR qui sotto con il telefono o il tablet');
       else dot('Link', 'warn', 'In attesa che la LIM sia pronta…');
       break;
-    case 'receiver-ready': offer(); break;
+    case 'receiver-ready': if (!lim.self) offer(); break;
     case 'receiver-gone': dot('Link', 'warn', 'La LIM non è connessa – in attesa…'); break;
     case 'signal': if (m.from === 'receiver' || !m.from) onSignal(m.data); else onViewerSignal(m.from, m.data); break;
     case 'viewer-joined': offerViewer(m.id); break;

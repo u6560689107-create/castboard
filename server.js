@@ -171,8 +171,8 @@ function onHello(ws, m, local) {
     if (!local && !cfg.allowRemoteReceiver) return send(ws, { type: 'error', code: 'remote-receiver-disabled' });
     if (receiver && receiver !== ws) { send(receiver, { type: 'replaced' }); receiver.close(); }
     receiver = ws; ws.role = 'receiver';
-    info().then(i => send(ws, { type: 'welcome', role: 'receiver', info: i, senders: senderList(), iceServers: cfg.iceServers }));
-    for (const s of senders.values()) send(s.ws, { type: 'receiver-ready' });
+    info().then(i => send(ws, { type: 'welcome', role: 'receiver', info: i, senders: senderList().filter(x => !(senders.get(x.id) || {}).ws?.viewersOnly), iceServers: cfg.iceServers }));
+    for (const s of senders.values()) if (!s.ws.viewersOnly) send(s.ws, { type: 'receiver-ready' });
     return;
   }
   if (String(m.pin) !== PIN) return send(ws, { type: 'error', code: 'bad-pin' });
@@ -187,10 +187,10 @@ function onHello(ws, m, local) {
       if (senders.size >= cfg.maxSources) return send(ws, { type: 'error', code: 'full' });
       id = id || genId();
     }
-    ws.role = 'sender'; ws.id = id;
+    ws.role = 'sender'; ws.id = id; ws.viewersOnly = !!m.viewersOnly;
     senders.set(id, { ws, name: String(m.name || 'Dispositivo').slice(0, 40), meta: null });
-    send(ws, { type: 'welcome', role: 'sender', id, iceServers: cfg.iceServers, receiverOnline: !!receiver, agent: agents.has(id), viewers: [...viewers.keys()] });
-    send(receiver, { type: 'sender-joined', id, name: senders.get(id).name, agent: agents.has(id) });
+    send(ws, { type: 'welcome', role: 'sender', id, iceServers: cfg.iceServers, receiverOnline: !!receiver && !ws.viewersOnly, agent: agents.has(id), viewers: [...viewers.keys()] });
+    if (!ws.viewersOnly) send(receiver, { type: 'sender-joined', id, name: senders.get(id).name, agent: agents.has(id) });
     for (const v of viewers.values()) send(v, { type: 'sender-joined', id, name: senders.get(id).name });
     return;
   }
@@ -230,7 +230,7 @@ function route(ws, m) {
     }
     else if (m.type === 'meta') {
       const s = senders.get(ws.id); if (s) s.meta = m.meta;
-      send(receiver, { type: 'meta', from: ws.id, meta: m.meta });
+      if (!ws.viewersOnly) send(receiver, { type: 'meta', from: ws.id, meta: m.meta });
       notifyControl(ws.id);
     } else if (m.type === 'bye') { ws.bye = true; ws.close(); }
     return;
@@ -262,7 +262,7 @@ function onClose(ws) {
     const s = senders.get(ws.id);
     if (s && s.ws === ws) {
       senders.delete(ws.id);
-      send(receiver, { type: 'sender-left', id: ws.id, bye: !!ws.bye });
+      if (!ws.viewersOnly) send(receiver, { type: 'sender-left', id: ws.id, bye: !!ws.bye });
       for (const v of viewers.values()) send(v, { type: 'sender-left', id: ws.id, bye: !!ws.bye });
     }
     if (agents.get(ws.id) === ws) agents.delete(ws.id);
