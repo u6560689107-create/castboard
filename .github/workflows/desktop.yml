@@ -32,10 +32,16 @@ jobs:
             arch=$([ "$d" = "mac-arm64" ] && echo "AppleSilicon" || echo "Intel")
             mkdir -p "dmg-$arch" && cp -R "$d/CastBoard.app" "dmg-$arch/" && ln -s /Applications "dmg-$arch/Applicazioni"
             hdiutil create -volname "CastBoard" -srcfolder "dmg-$arch" -ov -format UDZO "CastBoard-Mac-$arch.dmg"
+            # anche come .zip con dentro CastBoard.app pronta (ditto conserva firma e collegamenti interni)
+            ditto -c -k --sequesterRsrc --keepParent "$d/CastBoard.app" "CastBoard-Mac-$arch.zip"
           done
-          ls -la *.dmg
+          ls -la *.dmg *.zip
       - uses: actions/upload-artifact@v4
-        with: { name: mac, path: 'desktop/dist/*.dmg' }
+        with:
+          name: mac
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
 
   windows:
     runs-on: windows-latest
