@@ -72,7 +72,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:.5rem;padding:.8rem;font-size
       3. Scegli <b id="iosName">la LIM</b>. Immagine e audio vanno sulla LIM.
     </div>
     <a class="btn ghost watchLink" href="#">Guarda sul telefono lo schermo condiviso</a>
-    <div class="err" id="iosOff" hidden>Il ricevitore AirPlay non è attivo su questa LIM: va installato UxPlay sul computer della LIM (vedi README).</div>
+    <div class="err" id="iosOff" hidden>Il ricevitore AirPlay non è attivo su questa LIM. Se la LIM è un Mac: Impostazioni di Sistema › Generali › AirDrop e Handoff › attiva «Ricevitore AirPlay». Su Windows o Linux va installato UxPlay (vedi README).</div>
     <p style="font-size:.85rem;margin-top:1rem">Per non interrompere la duplicazione imposta <i>Impostazioni › Schermo e luminosità › Blocco automatico › Mai</i> durante la lezione. Con lo schermo bloccato iOS ferma l'immagine, ma l'audio inviato via AirPlay da Musica, Podcast e altre app continua.</p>
   </div>
 
@@ -170,7 +170,7 @@ if (isIOS || isAndroid || !canShare) {
       $('#getApk').hidden = !p.apk; $('#noApk').hidden = !!p.apk;
     } else if (isIOS) {
       $('#ios').hidden = false;
-      $('#iosName').textContent = p.deviceName || 'la LIM';
+      $('#iosName').textContent = p.airplayName || p.deviceName || 'la LIM';
       $('#iosOff').hidden = !!p.airplay; $('#iosSteps').hidden = !p.airplay;
     } else $('#unsupported').hidden = false;
   });

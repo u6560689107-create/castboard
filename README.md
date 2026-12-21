@@ -72,6 +72,7 @@ Uso: apri l'app, tocca **Scansiona il QR della LIM** e poi **Avvia condivisione*
 
 Apple non permette alle pagine web né alle app di terze parti di inviare lo schermo a un ricevitore qualsiasi. La strada senza installazioni è **AirPlay**: CastBoard avvia da solo **UxPlay**, un ricevitore AirPlay open source, se è installato sul computer della LIM.
 
+- **Mac**: non serve UxPlay. Attiva il ricevitore incorporato in *Impostazioni di Sistema › Generali › AirDrop e Handoff › Ricevitore AirPlay*; CastBoard lo riconosce e mostra sull'iPhone il nome del Mac da scegliere.
 - **Linux** (Debian/Ubuntu/Raspberry Pi OS): `sudo apt install uxplay`
 - **Windows / macOS**: segui le istruzioni su https://github.com/FDH2/UxPlay. Su Windows serve anche il servizio Bonjour di Apple; aggiungi `uxplay.exe` al PATH oppure indica il percorso in `config.json` › `airplay.command`.
 

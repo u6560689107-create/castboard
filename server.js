@@ -103,7 +103,8 @@ async function info() {
     pin: PIN, senderUrl, shortUrl: `https://${p.ip}:${cfg.httpsPort}/send`, qr,
     hotspotSsid: cfg.hotspotSsid, hotspotPassword: cfg.hotspotPassword,
     theme: cfg.theme, holdSeconds: cfg.holdSeconds, maxSources: cfg.maxSources,
-    airplay: airplayRunning, apk: apkAvailable()
+    airplay: airplayRunning || nativeAirplay.on, airplayName: nativeAirplay.on && !airplayRunning ? nativeAirplay.name : cfg.deviceName,
+    apk: apkAvailable()
   };
 }
 
@@ -123,7 +124,8 @@ app.get('/api/watchqr', async (req, res) => {
 });
 const APK_DIR = path.join(__dirname, 'app');
 const apkAvailable = () => fs.existsSync(path.join(APK_DIR, 'castboard.apk'));
-app.get('/api/public', (req, res) => res.json({ deviceName: cfg.deviceName, airplay: airplayRunning, apk: apkAvailable(), httpPort: cfg.httpPort }));
+app.get('/api/public', (req, res) => res.json({ deviceName: cfg.deviceName, airplay: airplayRunning || nativeAirplay.on,
+  airplayName: nativeAirplay.on && !airplayRunning ? nativeAirplay.name : cfg.deviceName, apk: apkAvailable(), httpPort: cfg.httpPort }));
 // Pagina di download dell'app Android su HTTP semplice: Chrome per Android blocca i download
 // dalle pagine HTTPS con certificato autofirmato.
 app.get('/android', (req, res) => {
@@ -301,6 +303,24 @@ function attachWss(server) {
 }
 attachWss(httpServer);
 attachWss(httpsServer);
+
+// ---------- AirPlay su Mac: il ricevitore AirPlay di macOS (Impostazioni › Generali › AirDrop e Handoff) ----------
+const nativeAirplay = { on: false, name: '' };
+function checkNativeAirplay() {
+  if (process.platform !== 'darwin') return;
+  const { execFile } = require('child_process');
+  execFile('defaults', ['read', 'com.apple.controlcenter', 'AirplayRecieverEnabled'], (e, out) => {
+    // la chiave di Apple è scritta proprio così («Reciever»); se manca, su macOS 12+ il ricevitore è attivo di base
+    const on = e ? /does not exist/i.test(String(e.message)) : String(out).trim() === '1';
+    execFile('scutil', ['--get', 'ComputerName'], (e2, name) => {
+      const changed = on !== nativeAirplay.on || (!e2 && String(name).trim() !== nativeAirplay.name);
+      nativeAirplay.on = on; if (!e2) nativeAirplay.name = String(name).trim();
+      if (changed) pushInfo();
+    });
+  });
+}
+checkNativeAirplay();
+setInterval(checkNativeAirplay, 20000);
 
 // ---------- AirPlay (iPhone / iPad) tramite UxPlay ----------
 let airplayProc = null, airplayRunning = false, airplayStopping = false;

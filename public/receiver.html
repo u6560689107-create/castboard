@@ -340,7 +340,7 @@ function renderInfo() {
     $('#stepNet').textContent = 'Usa la stessa Wi-Fi o rete della LIM';
   }
   $('#pfIos').classList.toggle('off', !info.airplay);
-  $('#iosHow').textContent = info.airplay ? 'Duplica schermo › ' + info.deviceName : 'AirPlay non attivo';
+  $('#iosHow').textContent = info.airplay ? 'Duplica schermo › ' + (info.airplayName || info.deviceName) : 'AirPlay non attivo';
   $('#footer').textContent = info.ips.length > 1 ? 'Altri indirizzi: ' + info.ips.slice(1).join(' · ') : '';
   document.body.classList.toggle('theme2', +info.theme === 2);
 }
