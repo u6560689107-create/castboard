@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CastBoard Web</title>
+<meta name="description" content="Condividi lo schermo del computer su iPad, tablet e telefoni dal browser, con audio, disegno a mano libera e puntatore. Senza installare nulla.">
+<meta name="theme-color" content="#08173a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CastBoard">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#08173a;--bg2:#0d2a6b;--card:#fff;--ink:#1b2a46;--muted:#5d6c88;--blue:#3b82f6;--red:#dc2626;--ok:#16a34a;--warn:#d97706}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font:16px/1.5 -apple-system,"Segoe UI",Roboto,system-ui,sans-serif;color:#eaf1ff;background:radial-gradient(ellipse 70% 55% at 30% 15%,rgba(86,146,255,.45),transparent 70%),linear-gradient(160deg,var(--bg),var(--bg2) 55%,#071431);background-attachment:fixed;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+button,input{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ============ HOME ============ -->
+<style>
+.wrap{max-width:980px;margin:0 auto;padding:max(1.4rem,env(safe-area-inset-top)) 1.2rem 2rem}
+.brand{display:flex;align-items:center;gap:.6rem;font-weight:700;font-size:1.3rem}
+.brand img{width:2.1rem;height:2.1rem;border-radius:.5rem}
+.lead{color:#a9bbe0;margin:.3rem 0 1.6rem;max-width:44rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1.1rem}
+.card{background:var(--card);color:var(--ink);border-radius:16px;padding:1.5rem;box-shadow:0 1rem 2.6rem rgba(0,10,40,.35)}
+.card h2{margin:.2rem 0 .4rem;font-size:1.4rem;line-height:1.15}
+.card p{color:var(--muted);margin:.3rem 0}
+.big{display:block;width:100%;margin-top:1.1rem;border:0;border-radius:.8rem;padding:1rem;font-weight:650;font-size:1.08rem;background:var(--blue);color:#fff;cursor:pointer;min-height:48px}
+.big.dark{background:#1e3a8a}
+.big.stop{background:var(--red)}
+.code-in{width:100%;margin-top:.8rem;font-size:2rem;letter-spacing:.35em;text-align:center;padding:.6rem;border:2px solid #c7d2e6;border-radius:.7rem;color:var(--ink)}
+.code-in:focus{outline:0;border-color:var(--blue)}
+.err{color:#b91c1c;font-size:.9rem;margin-top:.5rem}
+.foot{color:#8ea2c8;font-size:.85rem;margin-top:1.4rem}
+</style>
+<section id="home" hidden>
+  <div class="wrap">
+    <div class="brand"><img src="icon-192.png" alt="">CastBoard Web</div>
+    <p class="lead">Mostra lo schermo del computer su iPad, tablet e telefoni, con l'audio. Sull'iPad puoi disegnare a mano libera e indicare col dito: lo vedono tutti. Funziona dal browser, senza installare nulla.</p>
+    <div class="cards">
+      <div class="card">
+        <h2>Condividi questo schermo</h2>
+        <p>Da usare sul Mac o sul PC. Il browser ti chiede quale schermo mostrare: scegli <b>Schermo intero</b> e attiva l'audio.</p>
+        <button class="big" id="goShare">Condividi lo schermo</button>
+        <p class="err" id="shareErr" hidden></p>
+      </div>
+      <div class="card">
+        <h2>Guarda e disegna</h2>
+        <p>Da usare su iPad, tablet o telefono. Scrivi il codice che vedi sul computer, oppure inquadra il suo QR.</p>
+        <input class="code-in" id="codeIn" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000" aria-label="Codice">
+        <button class="big dark" id="goWatch">Guarda</button>
+      </div>
+    </div>
+    <p class="foot">Computer e iPad possono essere sulla stessa Wi-Fi o su reti diverse. Le immagini passano direttamente tra i dispositivi.</p>
+  </div>
+</section>
+
+<!-- ============ CHI CONDIVIDE (Mac) ============ -->
+<style>
+#send .wrap{max-width:1200px}
+.sgrid{display:grid;grid-template-columns:minmax(0,22rem) minmax(0,1fr);gap:1.2rem;align-items:start}
+@media(max-width:820px){.sgrid{grid-template-columns:1fr}}
+.code{font-size:3rem;font-weight:800;letter-spacing:.18em;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.1;margin:.2rem 0}
+.qr{display:flex;gap:1rem;align-items:center;margin-top:.6rem}
+.qr canvas,.qr img{width:9.5rem!important;height:9.5rem!important;flex:none;image-rendering:pixelated;border-radius:.4rem}
+.qr small{flex:1;color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
+.st{display:flex;align-items:center;gap:.55rem;margin-top:.55rem;color:var(--ink);font-size:.95rem}
+.dot{width:.65rem;height:.65rem;border-radius:50%;background:#cbd5e1;flex:none}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.err{background:var(--red)}
+.row{display:flex;gap:.6rem;flex-wrap:wrap}
+.row .big{flex:1;margin-top:.8rem}
+.ghost{background:#eef2f9!important;color:var(--ink)!important}
+.preview{background:#000;border-radius:14px;overflow:hidden;box-shadow:0 1rem 2.6rem rgba(0,10,40,.35)}
+.preview .cap{display:flex;justify-content:space-between;align-items:center;padding:.6rem .9rem;background:#0b1430;color:#a9bbe0;font-size:.88rem}
+.stage{position:relative;aspect-ratio:16/9;background:#000}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage canvas{pointer-events:none}
+</style>
+<section id="send" hidden>
+  <div class="wrap">
+    <div class="brand"><img src="icon-192.png" alt="">CastBoard Web</div>
+    <div class="sgrid" style="margin-top:1.2rem">
+      <div class="card">
+        <p style="margin:0">Codice per iPad e tablet</p>
+        <div class="code" id="code">······</div>
+        <div class="qr"><canvas id="qr"></canvas><small>Inquadra il QR con la fotocamera dell'iPad, oppure apri questa pagina e scrivi il codice.<br><span id="link"></span></small></div>
+        <div class="st"><span class="dot" id="dNet"></span><span id="tNet">Collegamento…</span></div>
+        <div class="st"><span class="dot" id="dAud"></span><span id="tAud"></span></div>
+        <div class="st"><span class="dot" id="dView"></span><span id="tView">Nessun dispositivo collegato</span></div>
+        <div class="row">
+          <button class="big ghost" id="clearAll">🗑 Cancella disegni</button>
+          <button class="big ghost" id="pip" hidden>🪟 Finestra mobile</button>
+        </div>
+        <button class="big stop" id="stopShare">Interrompi condivisione</button>
+        <p class="err" style="color:var(--muted)">Tieni aperta questa scheda: puoi usare il computer normalmente.</p>
+      </div>
+      <div class="preview" id="pv">
+        <div class="cap"><span>Quello che vedono gli altri, con disegni e tocchi</span><span id="res"></span></div>
+        <div class="stage" id="sStage"><video id="sVideo" muted playsinline autoplay></video><canvas class="ink"></canvas><canvas class="ptr"></canvas></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CHI GUARDA (iPad) ============ -->
+<style>
+#watch{position:fixed;inset:0;background:#000}
+#wStage{position:absolute;inset:0;touch-action:none}
+#wStage video,#wStage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#wStage canvas{pointer-events:none}
+.tools{position:absolute;top:max(.5rem,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:.35rem;align-items:center;background:rgba(10,18,38,.9);padding:.35rem;border-radius:1.7rem;box-shadow:0 .4rem 1.2rem rgba(0,0,0,.45);z-index:5;max-width:calc(100% - 1rem);overflow-x:auto}
+.tools button{flex:none;border:0;background:#1e2b4d;color:#e5edff;height:2.75rem;min-width:2.75rem;border-radius:1.4rem;padding:0 .8rem;white-space:nowrap;touch-action:manipulation;cursor:pointer}
+.tools button.on{background:var(--blue)}
+.tools .sw{width:2.1rem;min-width:2.1rem;height:2.1rem;padding:0;border:3px solid transparent}
+.tools .sw.on{border-color:#fff}
+#sws{display:contents}
+.tools .sep{width:1px;height:1.7rem;background:#33456b;margin:0 .15rem;flex:none}
+.wmsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#9fb3d9;padding:2rem;pointer-events:none}
+.spin{width:2.4rem;height:2.4rem;border-radius:50%;border:.3rem solid rgba(255,255,255,.15);border-top-color:#60a5fa;animation:sp 1s linear infinite;margin:0 auto 1rem}
+@keyframes sp{to{transform:rotate(360deg)}}
+#sound{position:absolute;left:50%;bottom:max(1.2rem,env(safe-area-inset-bottom));transform:translateX(-50%);border:0;border-radius:2rem;background:var(--blue);color:#fff;font-weight:600;padding:.85rem 1.4rem;z-index:5}
+</style>
+<section id="watch" hidden>
+  <div id="wStage"><video id="wVideo" playsinline autoplay muted></video><canvas class="ink"></canvas><canvas class="ptr"></canvas></div>
+  <div class="tools" id="tools">
+    <button class="m on" data-m="point">👆 Indica</button>
+    <button class="m" data-m="draw">✏️ Disegna</button>
+    <span class="sep"></span>
+    <span id="sws"></span>
+    <button class="sz" data-w="3">fine</button><button class="sz on" data-w="6">medio</button><button class="sz" data-w="14">grosso</button>
+    <button id="undo" aria-label="Annulla">↶</button><button id="clear">🗑</button>
+    <span class="sep"></span>
+    <button id="full" aria-label="Schermo intero">⛶</button>
+  </div>
+  <div class="wmsg" id="wmsg"><div><div class="spin"></div><span id="wtext">Collegamento al computer…</span></div></div>
+  <button id="sound" hidden>🔊 Tocca per attivare l'audio</button>
+</section>
+
+<script src="peerjs.min.js"></script>
+<script src="qrcode.min.js"></script>
+<script>
+{
+'use strict';
+const $ = (s) => document.querySelector(s);
+const qs = new URLSearchParams(location.search);
+const PREFIX = 'castboard-web-';
+// server di collegamento: quello pubblico gratuito di PeerJS (?srv=host:porta solo per le prove)
+const PEER_OPTS = qs.get('srv') ? { host: qs.get('srv').split(':')[0], port: +qs.get('srv').split(':')[1] || 9000, path: '/', secure: false } : {};
+const COLORS = ['#ff3b30', '#0a84ff', '#30d158', '#ffd60a', '#000000', '#ffffff'];
+
+function show(id) { for (const s of ['home', 'send', 'watch']) $('#' + s).hidden = s !== id; }
+function dot(k, cls, txt) { $('#d' + k).className = 'dot ' + (cls || ''); $('#t' + k).textContent = txt; }
+
+// Audio di qualità musicale (Opus stereo, banda alta)
+function musicSdp(sdp) {
+  const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i); if (!m) return sdp;
+  const re = new RegExp('a=fmtp:' + m[1] + ' ([^\\r\\n]*)'), cur = sdp.match(re), p = {};
+  if (cur) for (const kv of cur[1].split(';')) { const [k, v] = kv.split('='); if (k) p[k.trim()] = (v || '').trim(); }
+  Object.assign(p, { stereo: '1', 'sprop-stereo': '1', maxaveragebitrate: '256000', usedtx: '0', useinbandfec: '1' });
+  const line = 'a=fmtp:' + m[1] + ' ' + Object.entries(p).map(([k, v]) => k + '=' + v).join(';');
+  return cur ? sdp.replace(re, line) : sdp.replace(m[0], m[0] + '\r\n' + line);
+}
+
+// ---------------------------------------------------------------- disegni e puntatori (condivisi da tutti)
+// tratto: { id, c, w, pts:[[x,y,pressione]] } — coordinate 0..1 rispetto all'immagine dello schermo
+function Layer(stage, video) {
+  const ink = stage.querySelector('canvas.ink'), ptr = stage.querySelector('canvas.ptr');
+  const ic = ink.getContext('2d'), pc = ptr.getContext('2d');
+  const L = { strokes: [], live: new Map(), ptrs: new Map(), raf: 0 };
+  function box() {
+    const r = stage.getBoundingClientRect(), vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+    const s = Math.min(r.width / vw, r.height / vh), w = vw * s, h = vh * s;
+    return { x: (r.width - w) / 2, y: (r.height - h) / 2, w, h, r };
+  }
+  L.box = box;
+  function size(c, ctx) {
+    const r = stage.getBoundingClientRect(), d = devicePixelRatio || 1;
+    if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+  }
+  function seg(b, s, a, z) {
+    ic.strokeStyle = s.c; ic.lineCap = ic.lineJoin = 'round';
+    ic.lineWidth = Math.max(1, s.w * (b.w / 1280) * (0.55 + 0.9 * (z[2] ?? 0.5)));
+    ic.beginPath(); ic.moveTo(b.x + a[0] * b.w, b.y + a[1] * b.h); ic.lineTo(b.x + z[0] * b.w, b.y + z[1] * b.h); ic.stroke();
+  }
+  L.redraw = () => {
+    size(ink, ic); const b = box(); ic.clearRect(0, 0, b.r.width, b.r.height);
+    for (const s of L.strokes) { const p = s.pts; if (p.length === 1) seg(b, s, p[0], [p[0][0] + 0.0005, p[0][1], p[0][2]]); for (let i = 1; i < p.length; i++) seg(b, s, p[i - 1], p[i]); }
+  };
+  L.apply = (m) => {
+    if (m.t === 'ink') {
+      const pt = [+m.x, +m.y, m.p == null ? 0.5 : +m.p];
+      if (m.s === 's') { const s = { id: m.id, c: m.c, w: Math.min(40, Math.max(1, +m.w || 6)), pts: [pt] }; L.strokes.push(s); L.live.set(m.id, s); }
+      else { const s = L.live.get(m.id); if (!s) return; s.pts.push(pt); if (m.s === 'e') L.live.delete(m.id); }
+      L.redraw();
+    } else if (m.t === 'undo') { L.strokes.pop(); L.redraw(); }
+    else if (m.t === 'clear') { L.strokes.length = 0; L.live.clear(); L.redraw(); }
+    else if (m.t === 'state') { L.strokes = (m.strokes || []).map((s) => ({ ...s })); L.redraw(); }
+    else if (m.t === 'ptr') { const k = m.who || 'x', o = L.ptrs.get(k) || {}; Object.assign(o, { x: m.x, y: m.y, down: m.a !== 'u', t: performance.now() }); if (m.a === 'd') o.rip = performance.now(); L.ptrs.set(k, o); kick(); }
+  };
+  function kick() { if (!L.raf) L.raf = requestAnimationFrame(frame); }
+  function frame() {
+    L.raf = 0; size(ptr, pc); const b = box(), now = performance.now(); pc.clearRect(0, 0, b.r.width, b.r.height);
+    let busy = false;
+    for (const [k, o] of L.ptrs) {
+      const a = o.down ? 1 : Math.max(0, 1 - (now - o.t) / 500);
+      if (a <= 0) { L.ptrs.delete(k); continue; }
+      busy = true; const x = b.x + o.x * b.w, y = b.y + o.y * b.h;
+      if (o.rip && now - o.rip < 450) { const q = (now - o.rip) / 450; pc.strokeStyle = `rgba(255,59,48,${0.8 * (1 - q)})`; pc.lineWidth = 3; pc.beginPath(); pc.arc(x, y, 14 + 26 * q, 0, 7); pc.stroke(); }
+      pc.fillStyle = `rgba(255,59,48,${0.55 * a})`; pc.strokeStyle = `rgba(255,255,255,${0.95 * a})`; pc.lineWidth = 2.5;
+      pc.beginPath(); pc.arc(x, y, 13, 0, 7); pc.fill(); pc.stroke();
+    }
+    if (busy) kick();
+  }
+  new ResizeObserver(() => { L.redraw(); kick(); }).observe(stage);
+  video.addEventListener('loadedmetadata', () => L.redraw());
+  video.addEventListener('resize', () => L.redraw());
+  return L;
+}
+
+// ---------------------------------------------------------------- chi condivide
+let peer = null, stream = null, code = '', wake = null;
+const conns = new Map();   // peerId -> { conn, call }
+let sLayer = null;
+
+async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch {} }
+document.addEventListener('visibilitychange', keepAwake);
+
+$('#goShare').onclick = async () => {
+  $('#shareErr').hidden = true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    $('#shareErr').textContent = 'Questo browser non può condividere lo schermo. Usa Chrome, Safari o Edge su un computer.'; $('#shareErr').hidden = false; return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } },
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+      systemAudio: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'include', monitorTypeSurfaces: 'include'
+    });
+  } catch (e) {
+    $('#shareErr').textContent = e.name === 'NotAllowedError' ? 'Condivisione annullata. Su Mac, se non compare la scelta dello schermo, consenti al browser «Registrazione schermo» in Impostazioni di Sistema › Privacy e sicurezza.' : 'Errore: ' + e.message;
+    $('#shareErr').hidden = false; return;
+  }
+  const vt = stream.getVideoTracks()[0]; vt.contentHint = 'detail'; vt.addEventListener('ended', stopShare);
+  for (const a of stream.getAudioTracks()) a.contentHint = 'music';
+  show('send');
+  $('#sVideo').srcObject = stream;
+  sLayer = sLayer || Layer($('#sStage'), $('#sVideo'));
+  const at = stream.getAudioTracks().length;
+  dot('Aud', at ? 'ok' : 'warn', at ? 'Audio incluso' : 'Senza audio: in Chrome spunta «Condividi audio di sistema»');
+  const st = vt.getSettings(); $('#res').textContent = st.width ? st.width + '×' + st.height : '';
+  keepAwake();
+  openPeer();
+};
+
+function openPeer() {
+  code = String(Math.floor(100000 + Math.random() * 900000));
+  peer = new Peer(PREFIX + code, PEER_OPTS);
+  dot('Net', 'warn', 'Collegamento…');
+  peer.on('open', () => {
+    dot('Net', 'ok', 'Pronto: aspetto iPad e tablet');
+    $('#code').textContent = code;
+    const url = location.origin + location.pathname + '?c=' + code + (qs.get('srv') ? '&srv=' + qs.get('srv') : '');
+    $('#link').textContent = url;
+    QRCode.toCanvas($('#qr'), url, { margin: 1, width: 300 }).catch(() => {});
+  });
+  peer.on('error', (e) => {
+    if (e.type === 'unavailable-id') { peer.destroy(); openPeer(); return; }
+    if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') dot('Net', 'err', 'Server di collegamento non raggiungibile: controlla Internet');
+  });
+  peer.on('disconnected', () => { if (stream) setTimeout(() => { try { peer.reconnect(); } catch {} }, 1500); });
+  peer.on('connection', (conn) => {
+    conn.on('open', () => {
+      const v = { conn, call: null }; conns.set(conn.peer, v);
+      conn.send({ t: 'state', strokes: sLayer.strokes });
+      v.call = peer.call(conn.peer, stream, { sdpTransform: musicSdp });
+      v.call.on('close', () => {});
+      count();
+    });
+    conn.on('data', (m) => {
+      if (!m || typeof m !== 'object') return;
+      if (!['ink', 'undo', 'clear', 'ptr'].includes(m.t)) return;
+      if (m.t === 'ptr') m.who = conn.peer;
+      sLayer.apply(m);
+      for (const [id, o] of conns) if (id !== conn.peer && o.conn.open) o.conn.send(m);   // a tutti gli altri
+    });
+    const bye = () => { const v = conns.get(conn.peer); if (v) { try { v.call && v.call.close(); } catch {} conns.delete(conn.peer); count(); } };
+    conn.on('close', bye); conn.on('error', bye);
+  });
+}
+function count() {
+  const n = conns.size;
+  dot('View', n ? 'ok' : '', n ? `${n} ${n === 1 ? 'dispositivo collegato' : 'dispositivi collegati'}` : 'Nessun dispositivo collegato');
+}
+function broadcast(m) { for (const o of conns.values()) if (o.conn.open) o.conn.send(m); }
+$('#clearAll').onclick = () => { const m = { t: 'clear' }; sLayer.apply(m); broadcast(m); };
+function stopShare() {
+  if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null;
+  for (const o of conns.values()) { try { o.call && o.call.close(); o.conn.close(); } catch {} }
+  conns.clear();
+  try { peer && peer.destroy(); } catch {} peer = null;
+  if (wake) { wake.release().catch(() => {}); wake = null; }
+  show('home');
+}
+$('#stopShare').onclick = stopShare;
+
+// Finestra mobile (Chrome): l'anteprima con i disegni resta sopra le altre app
+if ('documentPictureInPicture' in window) {
+  $('#pip').hidden = false;
+  $('#pip').onclick = async () => {
+    const pv = $('#pv'), home = pv.parentNode;
+    const w = await documentPictureInPicture.requestWindow({ width: 560, height: 340 });
+    [...document.styleSheets].forEach((ss) => { try { const s = document.createElement('style'); s.textContent = [...ss.cssRules].map((r) => r.cssText).join(''); w.document.head.appendChild(s); } catch {} });
+    w.document.body.style.margin = '0'; w.document.body.style.background = '#000';
+    w.document.body.appendChild(pv);
+    w.addEventListener('pagehide', () => { home.appendChild(pv); sLayer.redraw(); });
+  };
+}
+
+// ---------------------------------------------------------------- chi guarda (iPad)
+let wLayer = null, conn = null, mode = 'point', color = COLORS[0], width = 6, unlocked = false, wCode = '';
+function startWatch(c) {
+  wCode = c; show('watch');
+  wLayer = wLayer || Layer($('#wStage'), $('#wVideo'));
+  $('#wmsg').hidden = false; $('#wtext').textContent = 'Collegamento al computer…';
+  const p = new Peer(undefined, PEER_OPTS);
+  p.on('open', () => {
+    conn = p.connect(PREFIX + c, { reliable: true });
+    conn.on('data', (m) => { if (m && typeof m === 'object') wLayer.apply(m); });
+    conn.on('close', () => { $('#wmsg').hidden = false; $('#wtext').textContent = 'Collegamento interrotto, riprovo…'; p.destroy(); setTimeout(() => startWatch(wCode), 2000); });
+  });
+  p.on('call', (call) => {
+    call.answer(undefined, { sdpTransform: musicSdp });
+    call.on('stream', (s) => {
+      const v = $('#wVideo'); v.srcObject = s; v.muted = !unlocked;
+      $('#wtext').textContent = 'Arriva l\'immagine…';
+      v.play().then(() => { if (s.getAudioTracks().length && !unlocked) { $('#sound').textContent = '🔊 Tocca per attivare l\'audio'; $('#sound').hidden = false; } })
+        .catch(() => { $('#sound').textContent = '▶ Tocca qui per vedere lo schermo'; $('#sound').hidden = false; });   // iPad: serve un tocco
+    });
+  });
+  p.on('error', (e) => {
+    if (e.type === 'peer-unavailable') { $('#wtext').textContent = 'Nessun computer con il codice ' + c + '. Controlla il codice sul computer.'; setTimeout(() => { if (!$('#watch').hidden && $('#wmsg').hidden === false) { p.destroy(); startWatch(wCode); } }, 4000); }
+    else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') $('#wtext').textContent = 'Server di collegamento non raggiungibile: controlla Internet.';
+  });
+  keepAwake();
+}
+function unlock() {
+  unlocked = true; const v = $('#wVideo'); v.muted = false;
+  v.play().then(() => { $('#sound').hidden = true; })
+    .catch(() => { v.muted = true; v.play().then(() => { $('#sound').hidden = true; }).catch(() => {}); });
+}
+$('#wVideo').addEventListener('playing', () => { $('#wmsg').hidden = true; });
+$('#sound').onclick = unlock;
+
+// barra strumenti
+$('#sws').innerHTML = COLORS.map((c, i) => `<button class="sw${i ? '' : ' on'}" data-c="${c}" style="background:${c}" aria-label="Colore"></button>`).join('');
+document.querySelectorAll('.tools .m').forEach((b) => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('.tools .m').forEach((x) => x.classList.toggle('on', x === b)); });
+document.querySelectorAll('.tools .sw').forEach((b) => b.onclick = () => { color = b.dataset.c; document.querySelectorAll('.tools .sw').forEach((x) => x.classList.toggle('on', x === b)); if (mode !== 'draw') document.querySelector('.tools .m[data-m=draw]').click(); });
+document.querySelectorAll('.tools .sz').forEach((b) => b.onclick = () => { width = +b.dataset.w; document.querySelectorAll('.tools .sz').forEach((x) => x.classList.toggle('on', x === b)); });
+function sendW(m) { if (conn && conn.open) conn.send(m); }
+$('#undo').onclick = () => { const m = { t: 'undo' }; wLayer.apply(m); sendW(m); };
+$('#clear').onclick = () => { const m = { t: 'clear' }; wLayer.apply(m); sendW(m); };
+$('#full').onclick = () => {
+  const el = document.documentElement;
+  if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
+};
+
+// dito / Apple Pencil sullo schermo
+{
+  const stage = $('#wStage');
+  let cur = null, penSeen = 0;
+  const norm = (e) => { const b = wLayer.box(), r = b.r; return { x: Math.min(1, Math.max(0, (e.clientX - r.left - b.x) / b.w)), y: Math.min(1, Math.max(0, (e.clientY - r.top - b.y) / b.h)) }; };
+  stage.addEventListener('pointerdown', (e) => {
+    if (!unlocked) unlock();
+    if (e.pointerType === 'pen') penSeen = Date.now(); else if (mode === 'draw' && Date.now() - penSeen < 3000) return;   // palmo appoggiato
+    if (cur) return;
+    e.preventDefault(); try { stage.setPointerCapture(e.pointerId); } catch {}
+    const p = norm(e);
+    cur = { pid: e.pointerId, id: Math.random().toString(36).slice(2, 9) };
+    if (mode === 'draw') { const m = { t: 'ink', s: 's', id: cur.id, x: p.x, y: p.y, p: e.pointerType === 'pen' ? e.pressure : 0.5, c: color, w: width }; wLayer.apply(m); sendW(m); }
+    else { const m = { t: 'ptr', a: 'd', x: p.x, y: p.y }; wLayer.apply({ ...m, who: 'me' }); sendW(m); }
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!cur || e.pointerId !== cur.pid) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; const list = evs.length ? evs : [e];
+    for (const ce of list) {
+      const p = norm(ce);
+      if (mode === 'draw') { const m = { t: 'ink', s: 'm', id: cur.id, x: +p.x.toFixed(4), y: +p.y.toFixed(4), p: ce.pointerType === 'pen' ? +ce.pressure.toFixed(2) : 0.5 }; wLayer.apply(m); sendW(m); }
+    }
+    if (mode !== 'draw') { const p = norm(e), m = { t: 'ptr', a: 'm', x: p.x, y: p.y }; wLayer.apply({ ...m, who: 'me' }); sendW(m); }
+  });
+  const end = (e) => {
+    if (!cur || e.pointerId !== cur.pid) return;
+    const p = norm(e);
+    if (mode === 'draw') { const m = { t: 'ink', s: 'e', id: cur.id, x: p.x, y: p.y, p: 0.5 }; wLayer.apply(m); sendW(m); }
+    else { const m = { t: 'ptr', a: 'u', x: p.x, y: p.y }; wLayer.apply({ ...m, who: 'me' }); sendW(m); }
+    cur = null;
+  };
+  stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+  stage.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+// ---------------------------------------------------------------- avvio
+$('#goWatch').onclick = () => { const c = $('#codeIn').value.replace(/\D/g, ''); if (c.length === 6) startWatch(c); else $('#codeIn').focus(); };
+$('#codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#goWatch').click(); });
+const c0 = (qs.get('c') || '').replace(/\D/g, '');
+if (c0.length === 6) startWatch(c0); else show('home');
+}
+</script>
+</body>
+</html>
