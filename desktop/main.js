@@ -316,8 +316,9 @@ ipcMain.handle('screens', async () => {
 ipcMain.handle('set-capture', (_e, c) => { Object.assign(capture, c || {}); return true; });
 ipcMain.handle('awake', (_e, on) => { keepAwake(!!on || !!limWin); return true; });
 ipcMain.handle('permissions', () => {
-  if (!isMac) return { screen: 'granted', accessibility: true };
-  return { screen: systemPreferences.getMediaAccessStatus('screen'), accessibility: systemPreferences.isTrustedAccessibilityClient(false) };
+  const robotOk = !!getRobot();
+  if (!isMac) return { screen: 'granted', accessibility: true, robot: robotOk };
+  return { screen: systemPreferences.getMediaAccessStatus('screen'), accessibility: systemPreferences.isTrustedAccessibilityClient(false), robot: robotOk };
 });
 ipcMain.handle('open-settings', (_e, what) => {
   if (!isMac) return;

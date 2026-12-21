@@ -207,7 +207,8 @@ async function inputCap() {
   if (!active) return;
   const p = await cb.permissions();
   if (p.accessibility !== lastCap) { lastCap = p.accessibility; wsSend({ type: 'input-cap', on: !!p.accessibility }); }
-  dot('Touch', p.accessibility ? 'ok' : 'warn', p.accessibility ? 'Tocco, tastiera e disegno attivi' : 'Per tocco e tastiera: attiva CastBoard in Accessibilità');
+  if (p.robot === false) dot('Touch', 'err', 'Modulo del tocco non caricato: aggiorna CastBoard');
+  else dot('Touch', p.accessibility ? 'ok' : 'warn', p.accessibility ? 'Tocco, tastiera e disegno attivi' : 'Accessibilità non attiva per questa versione di CastBoard: rimuovila dall\'elenco con «–» e riaggiungila con «+»');
   $('#axBtn').hidden = !!p.accessibility;
 }
 setInterval(inputCap, 3000);
