@@ -48,8 +48,15 @@ function startDiscovery() {
     setInterval(() => { try { browser.update(); } catch {} }, 5000);
   } catch (e) { console.error('scoperta', e); }
 }
+function localIps() {
+  const out = new Set(['127.0.0.1']);
+  for (const list of Object.values(require('os').networkInterfaces())) for (const a of list || []) if (a.family === 'IPv4') out.add(a.address);
+  return out;
+}
 function limList() {
-  const l = [...lims.values()];
+  // la LIM aperta su questo stesso computer non va proposta come destinazione (effetto «tunnel»)
+  const mine = localIps();
+  const l = [...lims.values()].filter((x) => !(limInfo && mine.has(x.host) && x.port === limInfo.httpPort));
   if (limInfo) l.unshift({ name: limInfo.name + ' (questo computer)', host: '127.0.0.1', port: limInfo.httpPort, https: limInfo.httpsPort, self: true });
   const seen = new Set();
   return l.filter((x) => { const k = x.host + ':' + x.port; if (seen.has(k)) return false; seen.add(k); return true; });

@@ -31,7 +31,7 @@
     <div class="status">
       <div class="st"><span class="dot" id="dLink"></span><span id="tLink">Connessione…</span></div>
       <div class="st"><span class="dot" id="dAudio"></span><span id="tAudio"></span></div>
-      <div class="st"><span class="dot" id="dTouch"></span><span id="tTouch"></span></div>
+      <div class="st"><span class="dot" id="dTouch"></span><span id="tTouch"></span><button class="btn ghost" id="axBtn" style="margin-left:auto;padding:.4rem .7rem;font-size:.82rem" hidden>Apri impostazioni</button></div>
       <div class="st"><span class="dot ok"></span><span>Il computer non va in standby mentre trasmetti</span></div>
       <div class="st"><span class="dot" id="dView"></span><span id="tView">Nessun telefono sta guardando</span></div>
     </div>
@@ -176,6 +176,7 @@ $('#start').onclick = async () => {
   connect();
 };
 $('#stop').onclick = stop;
+$('#axBtn').onclick = () => cb.openSettings('ax');
 
 function stop() {
   if (!active) return;
@@ -206,7 +207,8 @@ async function inputCap() {
   if (!active) return;
   const p = await cb.permissions();
   if (p.accessibility !== lastCap) { lastCap = p.accessibility; wsSend({ type: 'input-cap', on: !!p.accessibility }); }
-  dot('Touch', p.accessibility ? 'ok' : 'warn', p.accessibility ? 'Tocco e tastiera dalla LIM attivi' : 'Tocco dalla LIM: consenti l\'Accessibilità a CastBoard');
+  dot('Touch', p.accessibility ? 'ok' : 'warn', p.accessibility ? 'Tocco, tastiera e disegno attivi' : 'Per tocco e tastiera: attiva CastBoard in Accessibilità');
+  $('#axBtn').hidden = !!p.accessibility;
 }
 setInterval(inputCap, 3000);
 
