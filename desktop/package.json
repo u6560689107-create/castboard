@@ -34,6 +34,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "overlay-preload.js",
       "ui/**",
       "server/**",
       "build/icon.png",

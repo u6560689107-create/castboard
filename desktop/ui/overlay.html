@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>CastBoard – disegni e tocchi</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;pointer-events:none}
+canvas{position:fixed;inset:0;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<canvas id="ink"></canvas>
+<canvas id="fx"></canvas>
+<script>
+'use strict';
+/*
+ * Finestra trasparente sopra lo schermo condiviso del Mac (non riceve clic).
+ *  - «ink»: i disegni a mano libera fatti da iPad/tablet/LIM; restano finché non si preme «Cancella».
+ *  - «fx»: i cerchi che mostrano dove si sta toccando.
+ * I disegni sono sullo schermo vero, quindi si vedono anche nella proiezione.
+ */
+const ink = document.getElementById('ink'), fx = document.getElementById('fx');
+const ic = ink.getContext('2d'), fc = fx.getContext('2d');
+let W = 0, H = 0, dpr = 1;
+const strokes = [];            // { color, w, pts:[{x,y,p}] }
+const live = new Map();        // id tratto -> stroke
+const touches = new Map();     // id -> { x, y, down, t }
+const ripples = [];            // { x, y, t }
+
+function resize() {
+  dpr = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+  for (const c of [ink, fx]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  ic.setTransform(dpr, 0, 0, dpr, 0, 0); fc.setTransform(dpr, 0, 0, dpr, 0, 0);
+  redrawInk();
+}
+addEventListener('resize', resize);
+
+function seg(s, a, b) {
+  ic.strokeStyle = s.color; ic.lineCap = 'round'; ic.lineJoin = 'round';
+  ic.lineWidth = Math.max(1, s.w * (0.55 + 0.9 * (b.p ?? 0.5)));
+  ic.beginPath(); ic.moveTo(a.x * W, a.y * H); ic.lineTo(b.x * W, b.y * H); ic.stroke();
+}
+function dot(s, a) { ic.fillStyle = s.color; ic.beginPath(); ic.arc(a.x * W, a.y * H, s.w * 0.6, 0, Math.PI * 2); ic.fill(); }
+function redrawInk() {
+  ic.clearRect(0, 0, W, H);
+  for (const s of strokes) { if (s.pts.length === 1) dot(s, s.pts[0]); for (let i = 1; i < s.pts.length; i++) seg(s, s.pts[i - 1], s.pts[i]); }
+}
+
+window.overlay.on((ev) => {
+  const now = performance.now();
+  switch (ev.t) {
+    case 'draw': {
+      const pt = { x: +ev.x, y: +ev.y, p: ev.pr };
+      if (ev.p === 's') {
+        const s = { color: ev.c || '#ff3b30', w: Math.min(40, Math.max(1, +ev.w || 5)), pts: [pt] };
+        strokes.push(s); live.set(ev.id, s); dot(s, pt);
+      } else {
+        const s = live.get(ev.id); if (!s) return;
+        const last = s.pts[s.pts.length - 1]; s.pts.push(pt); seg(s, last, pt);
+        if (ev.p === 'e') live.delete(ev.id);
+      }
+      break;
+    }
+    case 'undo': strokes.pop(); redrawInk(); break;
+    case 'clear': strokes.length = 0; live.clear(); redrawInk(); break;
+    case 'down': touches.set(ev.id || 0, { x: ev.x, y: ev.y, down: true, t: now }); ripples.push({ x: ev.x, y: ev.y, t: now }); kick(); break;
+    case 'move': { const t = touches.get(ev.id || 0) || {}; Object.assign(t, { x: ev.x, y: ev.y, t: now }); touches.set(ev.id || 0, t); kick(); break; }
+    case 'up': { const t = touches.get(ev.id || 0); if (t) { t.down = false; t.t = now; } kick(); break; }
+  }
+});
+
+// --- cerchi dei tocchi (animazione solo quando serve)
+let raf = 0;
+function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+function frame() {
+  raf = 0;
+  const now = performance.now();
+  fc.clearRect(0, 0, W, H);
+  let busy = false;
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i], k = (now - r.t) / 450;
+    if (k >= 1) { ripples.splice(i, 1); continue; }
+    busy = true;
+    fc.strokeStyle = `rgba(59,130,246,${0.7 * (1 - k)})`; fc.lineWidth = 3;
+    fc.beginPath(); fc.arc(r.x * W, r.y * H, 18 + 30 * k, 0, Math.PI * 2); fc.stroke();
+  }
+  for (const [id, t] of touches) {
+    const age = now - t.t;
+    const a = t.down ? 1 : Math.max(0, 1 - age / 350);
+    if (a <= 0) { touches.delete(id); continue; }
+    busy = true;
+    fc.fillStyle = `rgba(59,130,246,${0.28 * a})`; fc.strokeStyle = `rgba(255,255,255,${0.9 * a})`; fc.lineWidth = 2.5;
+    fc.beginPath(); fc.arc(t.x * W, t.y * H, 22, 0, Math.PI * 2); fc.fill(); fc.stroke();
+  }
+  if (busy) kick();
+}
+resize();
+</script>
+</body>
+</html>

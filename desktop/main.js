@@ -7,7 +7,7 @@
  * Nessun browser, nessun indirizzo da scrivere.
  */
 const { app, BrowserWindow, ipcMain, desktopCapturer, session, powerSaveBlocker, screen,
-  systemPreferences, shell, Menu, globalShortcut, dialog } = require('electron');
+  systemPreferences, shell, Menu, globalShortcut, dialog, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -115,7 +115,7 @@ function openShare() {
   shareWin = new BrowserWindow(winOpts({ width: 520, height: 820, minWidth: 440, minHeight: 600, title: 'CastBoard – Condividi' }));
   shareWin.loadFile(path.join(__dirname, 'ui', 'share.html'));
   shareWin.once('ready-to-show', () => shareWin.show());
-  shareWin.on('closed', () => { shareWin = null; releaseAll(); if (!limWin) { keepAwake(false); openHome(); } });
+  shareWin.on('closed', () => { shareWin = null; releaseAll(); closeOverlay(); if (!limWin) { keepAwake(false); openHome(); } });
   startDiscovery();
 }
 
@@ -146,6 +146,34 @@ function setupCapture() {
   });
 }
 
+// ------------------------------------------------------------------ disegni e tocchi visibili sullo schermo del Mac
+let overlay = null, overlayReady = false;
+const overlayQueue = [];
+function ensureOverlay() {
+  if (overlay && !overlay.isDestroyed()) return overlay;
+  const b = (capture.display || screen.getPrimaryDisplay()).bounds;
+  overlayReady = false;
+  overlay = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, transparent: true, frame: false,
+    focusable: false, hasShadow: false, resizable: false, movable: false, skipTaskbar: true, show: false,
+    enableLargerThanScreen: true, backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'overlay-preload.js'), contextIsolation: true, backgroundThrottling: false } });
+  overlay.setAlwaysOnTop(true, 'screen-saver');
+  overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  overlay.setIgnoreMouseEvents(true);
+  overlay.loadFile(path.join(__dirname, 'ui', 'overlay.html'));
+  overlay.webContents.once('did-finish-load', () => {
+    overlayReady = true; overlay.setBounds(b); overlay.showInactive();
+    for (const ev of overlayQueue.splice(0)) overlay.webContents.send('ov', ev);
+  });
+  overlay.on('closed', () => { overlay = null; overlayReady = false; });
+  return overlay;
+}
+function toOverlay(ev) {
+  const o = ensureOverlay();
+  if (overlayReady) o.webContents.send('ov', ev); else overlayQueue.push(ev);
+}
+function closeOverlay() { try { overlay && !overlay.isDestroyed() && overlay.close(); } catch {} overlay = null; overlayQueue.length = 0; }
+
 // ------------------------------------------------------------------ tocco e tastiera sul computer
 let robot = null;
 function getRobot() {
@@ -170,6 +198,13 @@ const KEYS = { Enter: 'enter', Backspace: 'backspace', Tab: 'tab', Escape: 'esca
   ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'home', End: 'end' };
 const pressed = new Set();
 function inject(ev) {
+  // disegno a mano libera: solo sopra lo schermo, nessun clic sul computer
+  if (ev.t === 'draw' || ev.t === 'clear' || ev.t === 'undo') { toOverlay(ev); return; }
+  if (ev.t === 'down' || ev.t === 'move' || ev.t === 'up') {
+    const last = inject.last || { x: 0.5, y: 0.5 };
+    const x = ev.x ?? last.x, y = ev.y ?? last.y; inject.last = { x, y };
+    toOverlay({ t: ev.t, x, y, id: ev.id || 0 });   // cerchio dove si tocca
+  }
   const r = getRobot(); if (!r || !canInject()) return;
   try {
     const btn = ev.b === 2 ? 'right' : 'left';
@@ -192,7 +227,62 @@ function inject(ev) {
     }
   } catch (e) { console.error('input', e.message); }
 }
-function releaseAll() { const r = getRobot(); if (!r) return; for (const b of pressed) { try { r.mouseToggle('up', b); } catch {} } pressed.clear(); }
+function releaseAll() { const r = getRobot(); if (r) { for (const b of pressed) { try { r.mouseToggle('up', b); } catch {} } } pressed.clear(); }
+
+// ------------------------------------------------------------------ aggiornamento automatico (senza Terminale)
+const RELEASE = 'https://github.com/u6560689107-create/castboard/releases/download/app/';
+function newer(a, b) {   // a > b ?
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+async function checkUpdate(manual) {
+  try {
+    const r = await net.fetch(RELEASE + 'version.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const v = await r.json();
+    if (!newer(v.version, app.getVersion())) {
+      if (manual) dialog.showMessageBox({ message: 'CastBoard è aggiornata', detail: 'Versione ' + app.getVersion() });
+      return;
+    }
+    const { response } = await dialog.showMessageBox({ type: 'info', buttons: ['Aggiorna ora', 'Più tardi'], defaultId: 0, cancelId: 1,
+      message: 'È disponibile una nuova versione di CastBoard (' + v.version + ')',
+      detail: (v.notes || '') + '\nCastBoard si chiuderà, si aggiornerà da sola e si riaprirà.' });
+    if (response === 0) await installUpdate();
+  } catch (e) { if (manual) dialog.showErrorBox('CastBoard', 'Impossibile controllare gli aggiornamenti: ' + e.message); }
+}
+async function installUpdate() {
+  const os = require('os'), { spawn } = require('child_process');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'castboard-upd-'));
+  const prog = new BrowserWindow({ width: 380, height: 140, resizable: false, minimizable: false, title: 'CastBoard',
+    backgroundColor: '#08173a', autoHideMenuBar: true });
+  prog.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="font-family:-apple-system,Segoe UI,sans-serif;background:#08173a;color:#eaf1ff;display:grid;place-items:center;height:90vh;margin:0"><div>⏳ Scarico l\'aggiornamento…</div></body>'));
+  try {
+    if (isMac) {
+      const file = 'CastBoard-Mac-' + (process.arch === 'arm64' ? 'AppleSilicon' : 'Intel') + '.zip';
+      const r = await net.fetch(RELEASE + file); if (!r.ok) throw new Error('HTTP ' + r.status);
+      const zip = path.join(tmp, file); fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
+      await new Promise((ok, ko) => spawn('ditto', ['-x', '-k', zip, tmp]).on('exit', (c) => c === 0 ? ok() : ko(new Error('estrazione non riuscita'))));
+      const appPath = path.resolve(path.dirname(app.getPath('exe')), '..', '..');           // …/CastBoard.app
+      const sh = path.join(tmp, 'aggiorna.sh');
+      fs.writeFileSync(sh, `#!/bin/bash
+while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done
+rm -rf "${appPath}" && mv "${tmp}/CastBoard.app" "${appPath}"
+xattr -cr "${appPath}" 2>/dev/null
+open "${appPath}"
+`);
+      spawn('/bin/bash', [sh], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      const r = await net.fetch(RELEASE + 'CastBoard-Windows-Setup.exe'); if (!r.ok) throw new Error('HTTP ' + r.status);
+      const exe = path.join(tmp, 'CastBoard-Setup.exe'); fs.writeFileSync(exe, Buffer.from(await r.arrayBuffer()));
+      spawn(exe, [], { detached: true, stdio: 'ignore' }).unref();
+    }
+    app.quit();
+  } catch (e) {
+    try { prog.close(); } catch {}
+    dialog.showErrorBox('CastBoard', 'Aggiornamento non riuscito: ' + e.message);
+  }
+}
 
 // ------------------------------------------------------------------ IPC
 ipcMain.handle('info', () => ({
@@ -229,7 +319,7 @@ ipcMain.handle('open-settings', (_e, what) => {
   shell.openExternal('x-apple.systempreferences:com.apple.preference.security?' + pane);
 });
 ipcMain.on('input', (_e, ev) => inject(ev));
-ipcMain.on('release-all', () => releaseAll());
+ipcMain.on('release-all', () => { releaseAll(); closeOverlay(); });
 
 // ------------------------------------------------------------------ avvio
 app.whenReady().then(() => {
@@ -240,6 +330,8 @@ app.whenReady().then(() => {
     { label: 'CastBoard', submenu: [
       { label: 'Condividi lo schermo…', accelerator: 'CmdOrCtrl+Shift+S', click: () => openShare() },
       { label: 'Guarda una LIM…', click: () => openHome() },
+      { label: 'Cancella i disegni', accelerator: 'CmdOrCtrl+Shift+K', click: () => { if (overlay) toOverlay({ t: 'clear' }); } },
+      { label: 'Controlla aggiornamenti…', click: () => checkUpdate(true) },
       { label: 'Schermo intero', accelerator: isMac ? 'Ctrl+Cmd+F' : 'F11', click: () => { if (limWin) limWin.setFullScreen(!limWin.isFullScreen()); } },
       { type: 'separator' }, { role: 'quit', label: 'Esci da CastBoard' }] },
     { role: 'editMenu' }
@@ -248,6 +340,7 @@ app.whenReady().then(() => {
   globalShortcut.register('CmdOrCtrl+Shift+E', () => { if (limWin && limWin.isFullScreen()) limWin.setFullScreen(false); });
   startDiscovery();
   startLim();   // si apre direttamente sulla schermata della LIM (IP, MAC, PIN, QR)
+  setTimeout(() => checkUpdate(false), 4000);
 });
 app.on('second-instance', () => { if (limWin) limWin.show(); else openHome(); });
 app.on('activate', () => { if (!home && !limWin && !shareWin) openHome(); });

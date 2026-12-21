@@ -29,8 +29,21 @@ main.n2,main.n3,main.n4{grid-auto-rows:minmax(30vh,1fr)}
 .tile.ctl .surface{pointer-events:auto;touch-action:none}
 .tile .kb{position:absolute;right:3.6rem;bottom:.5rem;border:0;background:rgba(59,130,246,.9);color:#fff;height:2.6rem;border-radius:1.3rem;padding:0 .9rem;font:inherit;font-size:.85rem;display:none}
 .tile.ctl .kb{display:block}
+.tile canvas.local{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tools{position:absolute;top:.5rem;left:50%;transform:translateX(-50%);display:none;gap:.35rem;align-items:center;background:rgba(10,18,38,.88);
+  padding:.35rem;border-radius:1.6rem;box-shadow:0 .4rem 1.2rem rgba(0,0,0,.4);z-index:5;max-width:calc(100% - 1rem);overflow-x:auto}
+.tile.ctl .tools{display:flex}
+.tools button{border:0;background:#1e2b4d;color:#e5edff;height:2.6rem;min-width:2.6rem;border-radius:1.3rem;font:inherit;font-size:.9rem;padding:0 .75rem;white-space:nowrap;touch-action:manipulation}
+.tools button.on{background:#3b82f6}
+.tools .sw{width:2rem;min-width:2rem;height:2rem;padding:0;border:3px solid transparent}
+.tools .sw.on{border-color:#fff}
+.tools .sep{width:1px;height:1.6rem;background:#33456b;margin:0 .15rem}
+.tools .drawonly{display:none}
+.tile.drawing .tools .drawonly{display:inline-block}
+.tile.drawing .surface{cursor:crosshair}
+.tile.ctl .ctlbadge{display:none}
 .tile .ctlbadge{position:absolute;left:.5rem;top:.5rem;background:rgba(22,163,74,.85);padding:.2rem .6rem;border-radius:1rem;font-size:.75rem;display:none}
-.tile.ctl .ctlbadge{display:block}
+
 .tile .tag{position:absolute;left:.5rem;bottom:.5rem;background:rgba(15,23,42,.7);padding:.25rem .6rem;border-radius:1rem;font-size:.8rem}
 .tile .full{position:absolute;right:.5rem;bottom:.5rem;border:0;background:rgba(15,23,42,.7);color:#fff;width:2.6rem;height:2.6rem;border-radius:50%;display:grid;place-items:center}
 .tile .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:1rem;color:#9fb3d9;font-size:.95rem}
@@ -111,12 +124,28 @@ function ensureTile(id, name) {
   if (t) { clearTimeout(t.timer); return t; }
   const el = document.createElement('div'); el.className = 'tile';
   el.innerHTML = '<video playsinline autoplay muted></video><div class="msg"><div><div class="spinner"></div><span>Collegamento…</span></div></div>' +
-    '<div class="surface"></div><div class="ctlbadge">✋ Puoi comandare col tocco</div><div class="tag"></div>' +
+    '<canvas class="local"></canvas><div class="surface"></div><div class="ctlbadge">✋ Puoi comandare col tocco</div><div class="tag"></div>' +
+    '<div class="tools"><button class="m-touch on">👆 Tocca</button><button class="m-draw">✏️ Disegna</button>' +
+    '<span class="drawonly sep"></span>' +
+    ['#ff3b30', '#0a84ff', '#30d158', '#ffd60a', '#000000', '#ffffff'].map((c, i) => `<button class="drawonly sw${i ? '' : ' on'}" data-c="${c}" style="background:${c}"></button>`).join('') +
+    '<button class="drawonly sz" data-w="3">fine</button><button class="drawonly sz on" data-w="6">medio</button><button class="drawonly sz" data-w="14">grosso</button>' +
+    '<button class="drawonly undo">↶</button><button class="drawonly clear">🗑 Cancella</button>' +
+    '<span class="sep"></span><button class="kb2">⌨</button></div>' +
     '<button class="kb">⌨ Tastiera</button><button class="full" aria-label="Schermo intero">⛶</button>';
   $('.tag', el).textContent = name || 'Dispositivo';
   t = { id, el, video: $('video', el), pc: null, session: null, q: [] };
   $('.full', el).onclick = () => fullscreen(t);
   $('.kb', el).onclick = () => kbd.open(t.name, (ev) => wsSend({ type: 'input', to: t.id, ev }), false);
+  $('.kb2', el).onclick = () => kbd.open(t.name, (ev) => wsSend({ type: 'input', to: t.id, ev }), false);
+  // modalità: tocco (comanda il computer) / disegno a mano libera
+  t.mode = 'touch'; t.color = '#ff3b30'; t.width = 6;
+  const setMode = (m) => { t.mode = m; el.classList.toggle('drawing', m === 'draw'); $('.m-touch', el).classList.toggle('on', m === 'touch'); $('.m-draw', el).classList.toggle('on', m === 'draw'); };
+  $('.m-touch', el).onclick = () => setMode('touch');
+  $('.m-draw', el).onclick = () => setMode('draw');
+  el.querySelectorAll('.sw').forEach((b) => b.onclick = () => { t.color = b.dataset.c; el.querySelectorAll('.sw').forEach((x) => x.classList.toggle('on', x === b)); });
+  el.querySelectorAll('.sz').forEach((b) => b.onclick = () => { t.width = +b.dataset.w; el.querySelectorAll('.sz').forEach((x) => x.classList.toggle('on', x === b)); });
+  $('.undo', el).onclick = () => wsSend({ type: 'input', to: t.id, ev: { t: 'undo' } });
+  $('.clear', el).onclick = () => wsSend({ type: 'input', to: t.id, ev: { t: 'clear' } });
   t.name = name || 'Dispositivo';
   wireTouch(t);
   t.video.addEventListener('playing', () => el.classList.add('live'));
@@ -213,8 +242,54 @@ function wireTouch(t) {
     return { x: +x.toFixed(5), y: +y.toFixed(5) };
   }
   const centroid = () => { let x = 0, y = 0; for (const p of P.values()) { x += p.x; y += p.y; } return { x: x / P.size, y: y / P.size }; };
+  // ---- disegno a mano libera (Apple Pencil o dito): tratto anche in locale per vederlo subito
+  const lc = $('canvas.local', t.el), lx = lc.getContext('2d');
+  const localStrokes = []; let lraf = 0, penSeen = 0, cur = null;
+  function lredraw() {
+    lraf = 0; const r = lc.getBoundingClientRect(), d = devicePixelRatio || 1;
+    if (lc.width !== Math.round(r.width * d)) { lc.width = Math.round(r.width * d); lc.height = Math.round(r.height * d); }
+    lx.setTransform(d, 0, 0, d, 0, 0); lx.clearRect(0, 0, r.width, r.height);
+    const now = performance.now();
+    for (let i = localStrokes.length - 1; i >= 0; i--) if (localStrokes[i].end && now - localStrokes[i].end > 900) localStrokes.splice(i, 1);
+    for (const s of localStrokes) {
+      lx.strokeStyle = s.c; lx.lineWidth = s.w; lx.lineCap = 'round'; lx.lineJoin = 'round'; lx.beginPath();
+      s.p.forEach((q, i) => i ? lx.lineTo(q[0], q[1]) : lx.moveTo(q[0], q[1])); if (s.p.length === 1) lx.lineTo(s.p[0][0] + 0.1, s.p[0][1]); lx.stroke();
+    }
+    if (localStrokes.length) lraf = requestAnimationFrame(lredraw);
+  }
+  const kickL = () => { if (!lraf) lraf = requestAnimationFrame(lredraw); };
+  function drawEv(e, phase) {
+    const p = map(e.clientX, e.clientY, true); if (!p) return;
+    const pr = e.pointerType === 'pen' ? +(e.pressure || 0.5).toFixed(2) : 0.5;
+    send({ t: 'draw', p: phase, id: cur.id, x: p.x, y: p.y, pr, c: t.color, w: t.width });
+    const r = lc.getBoundingClientRect(); cur.s.p.push([e.clientX - r.left, e.clientY - r.top]);
+  }
   sf.addEventListener('pointerdown', (e) => {
-    if (!t.control) return;
+    if (!t.control || t.mode !== 'draw') return;
+    if (e.pointerType === 'pen') penSeen = Date.now();
+    else if (Date.now() - penSeen < 3000) return;          // con la Pencil ignora il palmo appoggiato
+    if (cur) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    try { sf.setPointerCapture(e.pointerId); } catch {}
+    cur = { pid: e.pointerId, id: Math.random().toString(36).slice(2, 9), s: { c: t.color, w: t.width, p: [] } };
+    localStrokes.push(cur.s); drawEv(e, 's'); kickL();
+  }, true);
+  sf.addEventListener('pointermove', (e) => {
+    if (!cur || e.pointerId !== cur.pid) return;
+    e.stopImmediatePropagation();
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ce of (evs.length ? evs : [e])) drawEv(ce, 'm');
+    kickL();
+  }, true);
+  const drawEnd = (e) => {
+    if (!cur || e.pointerId !== cur.pid) return;
+    e.stopImmediatePropagation(); drawEv(e, 'e'); cur.s.end = performance.now(); cur = null; kickL();
+  };
+  sf.addEventListener('pointerup', drawEnd, true);
+  sf.addEventListener('pointercancel', drawEnd, true);
+
+  sf.addEventListener('pointerdown', (e) => {
+    if (!t.control || t.mode === 'draw') return;
     e.preventDefault();
     try { sf.setPointerCapture(e.pointerId); } catch {}
     P.set(e.pointerId, { x: e.clientX, y: e.clientY });
