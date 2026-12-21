@@ -320,10 +320,20 @@ ipcMain.handle('permissions', () => {
   if (!isMac) return { screen: 'granted', accessibility: true, robot: robotOk };
   return { screen: systemPreferences.getMediaAccessStatus('screen'), accessibility: systemPreferences.isTrustedAccessibilityClient(false), robot: robotOk };
 });
-ipcMain.handle('open-settings', (_e, what) => {
+/** macOS lega i permessi alla singola versione dell'app (app non registrata presso Apple):
+ *  cancella la voce vecchia di CastBoard e chiede di nuovo il permesso, così basta un interruttore. */
+function resetPermission(kind) {
+  if (!isMac) return Promise.resolve();
+  const { execFile } = require('child_process');
+  return new Promise((r) => execFile('/usr/bin/tccutil', ['reset', kind, 'eu.castboard.desktop'], () => r()));
+}
+ipcMain.handle('open-settings', async (_e, what) => {
   if (!isMac) return;
   const pane = what === 'screen' ? 'Privacy_ScreenCapture' : 'Privacy_Accessibility';
-  if (what !== 'screen') systemPreferences.isTrustedAccessibilityClient(true);
+  if (what !== 'screen') {
+    if (!systemPreferences.isTrustedAccessibilityClient(false)) await resetPermission('Accessibility');
+    systemPreferences.isTrustedAccessibilityClient(true);   // mostra la richiesta di macOS con «Apri Impostazioni di Sistema»
+  }
   shell.openExternal('x-apple.systempreferences:com.apple.preference.security?' + pane);
 });
 ipcMain.on('input', (_e, ev) => inject(ev));
@@ -347,6 +357,11 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(Menu.buildFromTemplate(tmpl));
   globalShortcut.register('CmdOrCtrl+Shift+E', () => { if (limWin && limWin.isFullScreen()) limWin.setFullScreen(false); });
   startDiscovery();
+  // Nuova versione: le voci di Accessibilità della versione precedente non valgono più → ripulisci
+  if (isMac && prefs.lastVersion !== app.getVersion()) {
+    if (prefs.lastVersion && !systemPreferences.isTrustedAccessibilityClient(false)) resetPermission('Accessibility');
+    prefs.lastVersion = app.getVersion(); savePrefs();
+  }
   startLim();   // si apre direttamente sulla schermata della LIM (IP, MAC, PIN, QR)
   setTimeout(() => checkUpdate(false), 4000);
 });
