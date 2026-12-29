@@ -220,6 +220,13 @@ function inject(ev) {
   // disegno a mano libera: solo sopra lo schermo, nessun clic sul computer
   if (ev.t === 'draw' || ev.t === 'clear' || ev.t === 'undo') { toOverlay(ev); return; }
   if (ev.t === 'draw-ptr') { toOverlay({ t: ev.a === 'd' ? 'down' : ev.a === 'u' ? 'up' : 'move', x: ev.x, y: ev.y, id: ev.id }); return; }
+  // ricerca sul web chiesta dall'iPad o dalla LIM (scrittura a mano, cerchia e cerca): apre solo una ricerca Google
+  if (ev.t === 'search') {
+    const q = String(ev.q || '').trim().slice(0, 300);
+    const now = Date.now();
+    if (q && now - (inject.lastSearch || 0) > 1500) { inject.lastSearch = now; shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(q)); }
+    return;
+  }
   if (ev.t === 'down' || ev.t === 'move' || ev.t === 'up') {
     const last = inject.last || { x: 0.5, y: 0.5 };
     const x = ev.x ?? last.x, y = ev.y ?? last.y; inject.last = { x, y };
