@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src ws: wss: http: https:; media-src 'self' blob: mediastream:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src ws: wss: http: https: data:; media-src 'self' blob: mediastream:">
 <title>CastBoard – Condividi</title>
 <link rel="stylesheet" href="app.css">
 </head>
@@ -36,9 +36,15 @@
       <div class="st"><span class="dot" id="dView"></span><span id="tView">Nessun telefono sta guardando</span></div>
     </div>
     <label class="check"><input type="checkbox" id="viewctl2"> Telefoni e tablet che guardano possono comandare questo computer</label>
+    <div class="watch" id="webBox" hidden>
+      <canvas id="webQr" style="width:112px!important;height:112px!important;flex:none;background:#fff;border-radius:.4rem;image-rendering:pixelated"></canvas>
+      <div><b>iPad e tablet: guarda e comanda questo computer</b><br>Inquadra il QR, oppure apri <b>u6560689107-create.github.io/castboard</b> e scrivi il codice
+        <div style="font-size:1.9rem;font-weight:800;letter-spacing:.15em;color:#1b2a46" id="webCode">······</div>
+        <span id="webSt" style="font-size:.8rem">Collegamento…</span></div>
+    </div>
     <div class="watch" id="watchBox" hidden>
       <img id="watchQr" alt="">
-      <div><b>Guarda dal telefono o dal tablet</b><br>Inquadra il QR con la fotocamera: lo schermo si vede subito, senza installare niente.</div>
+      <div><b>Stessa Wi-Fi</b><br>Puoi anche inquadrare questo QR: funziona solo sulla rete del computer.</div>
     </div>
     <button class="btn wide stop" id="stop">Interrompi condivisione</button>
   </div>
@@ -55,6 +61,8 @@
   </div>
 </div>
 
+<script src="peerjs.min.js"></script>
+<script src="qrcode.min.js"></script>
 <script src="common.js"></script>
 <script>
 'use strict';
@@ -174,6 +182,7 @@ $('#start').onclick = async () => {
   dot('Audio', at ? 'ok' : (wantAudio ? 'warn' : ''), at ? 'Audio del computer incluso' : (wantAudio ? 'Audio del sistema non disponibile su questo computer' : 'Audio disattivato'));
   cb.awake(true);
   connect();
+  openWebPeer();
 };
 $('#stop').onclick = stop;
 $('#axBtn').onclick = () => cb.openSettings('ax');
@@ -185,6 +194,7 @@ function stop() {
   clearTimeout(reconnectT); clearTimeout(discT);
   try { pc && pc.close(); } catch {} pc = null;
   for (const id of [...vpcs.keys()]) closeViewer(id);
+  closeWebPeer();
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null;
   try { ws && ws.close(); } catch {} ws = null;
   cb.releaseAll(); cb.awake(false);
@@ -206,7 +216,7 @@ let lastCap = null;
 async function inputCap() {
   if (!active) return;
   const p = await cb.permissions();
-  if (p.accessibility !== lastCap) { lastCap = p.accessibility; wsSend({ type: 'input-cap', on: !!p.accessibility }); }
+  if (p.accessibility !== lastCap) { lastCap = p.accessibility; wsSend({ type: 'input-cap', on: !!p.accessibility }); webHello(); }
   if (p.robot === false) dot('Touch', 'err', 'Modulo del tocco non caricato: aggiorna CastBoard');
   else dot('Touch', p.accessibility ? 'ok' : 'warn', p.accessibility ? 'Tocco, tastiera e disegno attivi' : 'Accessibilità non attiva per questa versione di CastBoard: rimuovila dall\'elenco con «–» e riaggiungila con «+»');
   $('#axBtn').hidden = !!p.accessibility;
@@ -290,12 +300,74 @@ function sendMeta() {
   if (st) wsSend({ type: 'meta', meta: { surface: 'monitor', w: st.width, h: st.height, viewerControl: $('#viewctl2').checked, platform: 'desktop' } });
 }
 for (const id of ['#viewctl', '#viewctl2']) $(id).onchange = (e) => {
-  const on = e.target.checked; $('#viewctl').checked = $('#viewctl2').checked = on; LS.set('viewctl', on ? '1' : '0'); sendMeta();
+  const on = e.target.checked; $('#viewctl').checked = $('#viewctl2').checked = on; LS.set('viewctl', on ? '1' : '0'); sendMeta(); webHello();
 };
+
+// ---------------------------------------------------------------- iPad e tablet dalla pagina web (anche da reti diverse)
+// La pagina u6560689107-create.github.io/castboard si collega qui con un codice; i tocchi arrivano a questa app.
+let wpeer = null, wcode = '';
+const wconns = new Map();        // peerId -> { conn, call }
+const wStrokes = [], wLive = new Map();
+const PEER_OPTS = (() => { const s = LS.get('peerSrv', ''); return s ? { host: s.split(':')[0], port: +s.split(':')[1] || 9000, path: '/', secure: false } : {}; })();
+const WEB_URL = 'https://u6560689107-create.github.io/castboard/';
+const canCtl = () => !!($('#viewctl2').checked && lastCap);
+function webHello() { for (const o of wconns.values()) if (o.conn.open) o.conn.send({ t: 'hello', control: canCtl(), name: LS.get('name', 'Computer') }); }
+function webCount() { viewersCount(); }
+function openWebPeer() {
+  if (typeof Peer === 'undefined' || !stream) return;
+  wcode = String(Math.floor(100000 + Math.random() * 900000));
+  wpeer = new Peer('castboard-web-' + wcode, PEER_OPTS);
+  wpeer.on('open', () => {
+    $('#webBox').hidden = false; $('#webCode').textContent = wcode; $('#webSt').textContent = 'Pronto';
+    const url = WEB_URL + '?c=' + wcode + (LS.get('peerSrv', '') ? '&srv=' + LS.get('peerSrv', '') : '');
+    QRCode.toCanvas($('#webQr'), url, { margin: 1, width: 224 }).catch(() => {});
+  });
+  wpeer.on('error', (e) => {
+    if (e.type === 'unavailable-id') { wpeer.destroy(); openWebPeer(); return; }
+    if (['network', 'server-error', 'socket-error'].includes(e.type)) $('#webSt').textContent = 'Senza Internet: usa il QR «Stessa Wi-Fi» qui sotto';
+  });
+  wpeer.on('disconnected', () => { if (active) setTimeout(() => { try { wpeer.reconnect(); } catch {} }, 1500); });
+  wpeer.on('connection', (conn) => {
+    conn.on('open', () => {
+      const o = { conn, call: null }; wconns.set(conn.peer, o);
+      conn.send({ t: 'hello', control: canCtl(), name: LS.get('name', 'Computer') });
+      conn.send({ t: 'state', strokes: wStrokes });
+      o.call = wpeer.call(conn.peer, stream, { sdpTransform: (sdp) => musicSdp({ type: 'offer', sdp }).sdp });
+      o.call.on('stream', () => {});
+      setTimeout(webCount, 1500);
+    });
+    conn.on('data', (m) => onWebMsg(conn, m));
+    const bye = () => { const o = wconns.get(conn.peer); if (o) { try { o.call && o.call.close(); } catch {} wconns.delete(conn.peer); cb.releaseAll && cb.input({ t: 'up', b: 0 }); webCount(); } };
+    conn.on('close', bye); conn.on('error', bye);
+  });
+}
+function closeWebPeer() {
+  for (const o of wconns.values()) { try { o.call && o.call.close(); o.conn.close(); } catch {} }
+  wconns.clear(); try { wpeer && wpeer.destroy(); } catch {} wpeer = null; $('#webBox').hidden = true;
+  wStrokes.length = 0; wLive.clear();
+}
+function onWebMsg(conn, m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'ctl') { if (canCtl() && m.ev && typeof m.ev === 'object') cb.input(m.ev); return; }     // tocco e tastiera
+  if (!['ink', 'undo', 'clear', 'ptr'].includes(m.t)) return;
+  // disegni e puntatori: a tutti gli altri iPad e sopra lo schermo del computer
+  if (m.t === 'ptr') m.who = conn.peer;
+  for (const [id, o] of wconns) if (id !== conn.peer && o.conn.open) o.conn.send(m);
+  if (m.t === 'ink') {
+    if (m.s === 's') { const st = { id: m.id, c: m.c, w: m.w, pts: [[m.x, m.y, m.p]] }; wStrokes.push(st); wLive.set(m.id, st); }
+    else { const st = wLive.get(m.id); if (st) { st.pts.push([m.x, m.y, m.p]); if (m.s === 'e') wLive.delete(m.id); } }
+    cb.input({ t: 'draw', p: m.s, id: m.id, x: m.x, y: m.y, pr: m.p, c: m.c, w: m.w });
+  } else if (m.t === 'undo') { wStrokes.pop(); cb.input({ t: 'undo' }); }
+  else if (m.t === 'clear') { wStrokes.length = 0; cb.input({ t: 'clear' }); }
+  else if (m.t === 'ptr') {
+    // il puntatore «Indica» si vede sopra lo schermo del computer (non fa clic)
+    cb.input({ t: 'draw-ptr', a: m.a, x: m.x, y: m.y, id: m.who });
+  }
+}
 
 // ---------------------------------------------------------------- spettatori (telefoni e tablet)
 function viewersCount() {
-  const n = [...vpcs.values()].filter((v) => v.pc.connectionState === 'connected').length;
+  const n = [...vpcs.values()].filter((v) => v.pc.connectionState === 'connected').length + wconns.size;
   dot('View', n ? 'ok' : '', n ? `${n} ${n === 1 ? 'telefono o tablet sta' : 'telefoni o tablet stanno'} guardando` : 'Nessun telefono sta guardando');
 }
 async function offerViewer(vid) {

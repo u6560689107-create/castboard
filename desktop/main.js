@@ -207,6 +207,7 @@ const pressed = new Set();
 function inject(ev) {
   // disegno a mano libera: solo sopra lo schermo, nessun clic sul computer
   if (ev.t === 'draw' || ev.t === 'clear' || ev.t === 'undo') { toOverlay(ev); return; }
+  if (ev.t === 'draw-ptr') { toOverlay({ t: ev.a === 'd' ? 'down' : ev.a === 'u' ? 'up' : 'move', x: ev.x, y: ev.y, id: ev.id }); return; }
   if (ev.t === 'down' || ev.t === 'move' || ev.t === 'up') {
     const last = inject.last || { x: 0.5, y: 0.5 };
     const x = ev.x ?? last.x, y = ev.y ?? last.y; inject.last = { x, y };

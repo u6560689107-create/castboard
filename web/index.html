@@ -132,6 +132,7 @@ button,input{font:inherit}
 <section id="watch" hidden>
   <div id="wStage"><video id="wVideo" playsinline autoplay muted></video><canvas class="ink"></canvas><canvas class="ptr"></canvas></div>
   <div class="tools" id="tools">
+    <button class="m" data-m="ctl" id="mCtl" hidden>🖱 Comanda</button>
     <button class="m on" data-m="point">👆 Indica</button>
     <button class="m" data-m="draw">✏️ Disegna</button>
     <span class="sep"></span>
@@ -139,6 +140,7 @@ button,input{font:inherit}
     <button class="sz" data-w="3">fine</button><button class="sz on" data-w="6">medio</button><button class="sz" data-w="14">grosso</button>
     <button id="undo" aria-label="Annulla">↶</button><button id="clear">🗑</button>
     <span class="sep"></span>
+    <button id="kbBtn" hidden aria-label="Tastiera">⌨</button>
     <button id="full" aria-label="Schermo intero">⛶</button>
   </div>
   <div class="wmsg" id="wmsg"><div><div class="spin"></div><span id="wtext">Collegamento al computer…</span></div></div>
@@ -147,6 +149,7 @@ button,input{font:inherit}
 
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
+<script src="keyboard.js"></script>
 <script>
 {
 'use strict';
@@ -335,7 +338,11 @@ function startWatch(c) {
   const p = new Peer(undefined, PEER_OPTS);
   p.on('open', () => {
     conn = p.connect(PREFIX + c, { reliable: true });
-    conn.on('data', (m) => { if (m && typeof m === 'object') wLayer.apply(m); });
+    conn.on('data', (m) => {
+      if (!m || typeof m !== 'object') return;
+      if (m.t === 'hello') { setControl(!!m.control); return; }
+      wLayer.apply(m);
+    });
     conn.on('close', () => { $('#wmsg').hidden = false; $('#wtext').textContent = 'Collegamento interrotto, riprovo…'; p.destroy(); setTimeout(() => startWatch(wCode), 2000); });
   });
   p.on('call', (call) => {
@@ -353,6 +360,16 @@ function startWatch(c) {
   });
   keepAwake();
 }
+// ---- comando del computer (solo con l'app CastBoard sul Mac, se chi condivide lo permette)
+let canCtl = false;
+function setControl(on) {
+  const was = canCtl; canCtl = on;
+  $('#mCtl').hidden = !on; $('#kbBtn').hidden = !on;
+  if (on && !was) $('#mCtl').click();                       // appena permesso: si parte già in modalità Comanda
+  if (!on && mode === 'ctl') document.querySelector('.tools .m[data-m=point]').click();
+}
+const kbd = window.CastKeyboard ? CastKeyboard({ send: () => {} }) : null;
+$('#kbBtn').onclick = () => kbd && kbd.open('computer', (ev) => sendW({ t: 'ctl', ev }), false);
 function unlock() {
   unlocked = true; const v = $('#wVideo'); v.muted = false;
   v.play().then(() => { $('#sound').hidden = true; })
@@ -374,6 +391,56 @@ $('#full').onclick = () => {
   if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
   else (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
 };
+
+// dito / Apple Pencil in modalità «Comanda»: tocco = clic, trascina, tieni premuto = clic destro, due dita = scorri
+{
+  const stage = $('#wStage'), P = new Map();
+  let st = null, lastC = null, acc = { x: 0, y: 0 }, longT = 0, raf = 0, moveQ = null;
+  const ctl = (ev) => sendW({ t: 'ctl', ev });
+  const norm = (e) => { const b = wLayer.box(), r = b.r; return { x: +Math.min(1, Math.max(0, (e.clientX - r.left - b.x) / b.w)).toFixed(5), y: +Math.min(1, Math.max(0, (e.clientY - r.top - b.y) / b.h)).toFixed(5) }; };
+  const flush = () => { raf = 0; if (moveQ) { ctl({ t: 'move', ...moveQ }); moveQ = null; } };
+  const centroid = () => { let x = 0, y = 0; for (const p of P.values()) { x += p.x; y += p.y; } return { x: x / P.size, y: y / P.size }; };
+  stage.addEventListener('pointerdown', (e) => {
+    if (mode !== 'ctl') return;
+    e.preventDefault(); e.stopImmediatePropagation(); if (!unlocked) unlock();
+    try { stage.setPointerCapture(e.pointerId); } catch {}
+    P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (P.size === 1) {
+      st = { id: e.pointerId, p: norm(e), x0: e.clientX, y0: e.clientY, mode: 'pending' };
+      wLayer.apply({ t: 'ptr', a: 'd', ...st.p, who: 'me' });
+      longT = setTimeout(() => { if (st && st.mode === 'pending') { st.mode = 'done'; ctl({ t: 'down', ...st.p, b: 2 }); ctl({ t: 'up', b: 2 }); navigator.vibrate && navigator.vibrate(30); } }, 600);
+    } else if (P.size === 2 && st) {
+      clearTimeout(longT); if (st.mode === 'drag') { flush(); ctl({ t: 'up', b: 0 }); }
+      st.mode = 'scroll'; lastC = centroid(); acc = { x: 0, y: 0 };
+    }
+  }, true);
+  stage.addEventListener('pointermove', (e) => {
+    if (mode !== 'ctl' || !P.has(e.pointerId)) return;
+    e.stopImmediatePropagation();
+    P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!st) return;
+    if (e.pointerId === st.id && st.mode === 'pending' && Math.hypot(e.clientX - st.x0, e.clientY - st.y0) > 10) { clearTimeout(longT); st.mode = 'drag'; ctl({ t: 'down', ...st.p, b: 0 }); }
+    if (e.pointerId === st.id && st.mode === 'drag') { moveQ = norm(e); wLayer.apply({ t: 'ptr', a: 'm', ...moveQ, who: 'me' }); if (!raf) raf = requestAnimationFrame(flush); }
+    else if (st.mode === 'scroll') {
+      const c = centroid(); acc.x += c.x - lastC.x; acc.y += c.y - lastC.y; lastC = c;
+      const S = 30, ny = Math.trunc(acc.y / S), nx = Math.trunc(acc.x / S);
+      if (ny || nx) { acc.y -= ny * S; acc.x -= nx * S; ctl({ t: 'scroll', dx: -nx, dy: ny }); }
+    }
+  }, true);
+  const end = (e) => {
+    if (mode !== 'ctl' || !P.has(e.pointerId)) return;
+    e.stopImmediatePropagation(); P.delete(e.pointerId);
+    if (st && e.pointerId === st.id) {
+      clearTimeout(longT);
+      if (st.mode === 'pending') { ctl({ t: 'down', ...st.p, b: 0 }); ctl({ t: 'up', b: 0 }); }
+      else if (st.mode === 'drag') { flush(); ctl({ t: 'up', b: 0 }); }
+      wLayer.apply({ t: 'ptr', a: 'u', ...st.p, who: 'me' });
+      if (st.mode !== 'scroll') st = null;
+    }
+    if (P.size === 0) st = null;
+  };
+  stage.addEventListener('pointerup', end, true); stage.addEventListener('pointercancel', end, true);
+}
 
 // dito / Apple Pencil sullo schermo
 {
