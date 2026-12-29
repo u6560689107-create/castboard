@@ -81,6 +81,9 @@ body.light .h1s span{color:#51607d}
 .nsbox ol b{color:var(--txt)}
 .nsqr{flex:none;background:#fff;border-radius:.8rem;padding:.55rem;width:9.5rem;height:9.5rem}
 .nsqr canvas{width:100%!important;height:100%!important;image-rendering:pixelated}
+.nsgo{display:flex;gap:.5rem;flex-wrap:wrap}
+.nsbox .go.win{background:#0f6cbd}
+.nsbox .go.mute{background:rgba(255,255,255,.12)}
 .nsbox .go{margin-top:.8rem;border:0;border-radius:2rem;padding:.75rem 1.3rem;background:var(--blue);color:#fff;font-weight:650}
 /* --- dock delle sorgenti --- */
 .dock{display:flex;justify-content:center;padding:.9rem 1rem max(1rem,env(safe-area-inset-bottom))}
@@ -135,7 +138,11 @@ body.light .db .g{background:rgba(20,32,58,.06)}
             <h2 id="nsTitle">Mono</h2>
             <p id="nsText"></p>
             <ol id="nsSteps"></ol>
-            <button class="go" id="nsShow" hidden>▶ Mostra lo schermo</button>
+            <div class="nsgo">
+              <button class="go" id="nsShow" hidden>▶ Mostra lo schermo</button>
+              <button class="go win" id="nsWin" hidden>🪟 Usa Windows 11 di questo PC</button>
+              <button class="go mute" id="nsMute" hidden>🔊 Fruscio acceso</button>
+            </div>
           </div>
         </div></div>
       </div>
@@ -538,7 +545,7 @@ $('#goShare').onclick = async () => {
   }
   const vt = stream.getVideoTracks()[0]; vt.contentHint = 'detail'; vt.addEventListener('ended', stopShare);
   for (const a of stream.getAudioTracks()) a.contentHint = 'music';
-  LIM.on = false; $('#cast').hidden = true;
+  LIM.on = false; $('#cast').hidden = true; Noise.stop(); Hiss.set(false);
   show('send');
   $('#sVideo').srcObject = stream;
   sLayer = sLayer || Layer($('#sStage'), $('#sVideo'));
@@ -935,19 +942,56 @@ const Noise = (() => {
   return { start() { if (run) return; if (still) { frame(); return; } run = true; frame(); }, stop() { run = false; clearTimeout(t); } };
 })();
 
+// fruscio dei vecchi televisori (sorgente Mono senza segnale)
+const Hiss = (() => {
+  let ac = null, src = null, g = null, want = false;
+  function build() {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+    ac = new AC(); const n = ac.sampleRate * 2, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500;
+    g = ac.createGain(); g.gain.value = 0;
+    src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(ac.destination); src.start();
+    return true;
+  }
+  const on = () => LSx.get('cb_hiss', '1') === '1';
+  function apply() {
+    if (!ac) { if (!want || !on()) return; if (!build()) return; }
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    g.gain.setTargetAtTime(want && on() ? 0.07 : 0, ac.currentTime, 0.15);
+  }
+  document.addEventListener('pointerdown', () => { if (want) apply(); }, true);   // il browser fa partire i suoni solo dopo un tocco
+  return { set(v) { want = v; apply(); }, toggle() { LSx.set('cb_hiss', on() ? '0' : '1'); apply(); return on(); }, on };
+})();
+const muteLbl = () => { $('#nsMute').textContent = Hiss.on() ? '🔊 Fruscio acceso' : '🔇 Fruscio spento'; };
+$('#nsMute').onclick = () => { Hiss.toggle(); muteLbl(); };
+// OPS sulla LIM che è essa stessa un PC Windows 11: porta al vero desktop di Windows
+const onWindows = /Windows/.test(navigator.userAgent);
+$('#nsWin').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  const go = () => { if (Local.has()) { Local.send({ t: 'show-desktop' }); return true; } return false; };
+  if (go()) return;
+  Local.start(() => {});
+  setTimeout(() => { if (!go()) toast('Per andare a Windows premi il tasto Windows + D, oppure riduci a icona il browser. Con l\'app CastBoard aperta lo fa da solo.'); }, 1800);
+};
+
 function paneFor(src) {
   const wireless = src === 'wireless';
   $('#pWireless').hidden = !wireless; $('#pNoise').hidden = wireless;
-  if (wireless) { Noise.stop(); return; }
+  if (wireless) { Noise.stop(); Hiss.set(false); return; }
   Noise.start();
   const has = src === 'ops' ? !!opsTile : tiles.size > 0;
+  Hiss.set(src === 'mono' && !has); $('#nsMute').hidden = src !== 'mono'; muteLbl();
+  $('#nsWin').hidden = !(src === 'ops' && onWindows);
   $('#nsShow').hidden = !has;
   $('.nsbox .tag').textContent = has ? 'SEGNALE PRESENTE' : 'NESSUN SEGNALE';
   $('.nsbox .tag').style.background = has ? 'var(--ok)' : '';
   if (src === 'ops') {
     $('#nsTitle').textContent = 'OPS · Windows 11';
     $('#nsText').textContent = 'Il PC collegato alla LIM compare qui a tutto schermo e si usa toccando la LIM.';
-    $('#nsSteps').innerHTML = '<li>Sul PC Windows 11 apri l\'<b>app CastBoard</b> (serve per il tocco)</li><li>Inquadra il QR o apri il sito e scrivi il codice <b>' + limCode + '</b></li><li>Scegli <b>OPS</b> e premi <b>Avvia</b></li>';
+    $('#nsSteps').innerHTML = (onWindows ? '<li>Questa LIM è un PC Windows 11: premi <b>Usa Windows 11 di questo PC</b></li><li>Oppure collega un altro PC Windows 11:</li>' : '') + '<li>Sul PC Windows 11 apri l\'<b>app CastBoard</b> (serve per il tocco)</li><li>Inquadra il QR o apri il sito e scrivi il codice <b>' + limCode + '</b></li><li>Scegli <b>OPS</b> e premi <b>Avvia</b></li>';
   } else {
     $('#nsTitle').textContent = 'Mono';
     $('#nsText').textContent = 'Un solo schermo, a tutto schermo, con Indica, Disegna e Comanda.';
@@ -972,10 +1016,11 @@ function render() {
   }
   if (stageTile) { $('#cast').hidden = true; if (shownTile !== stageTile || $('#watch').hidden) openFull(stageTile); return; }
   if (shownTile) { shownTile = null; $('#wVideo').srcObject = null; }
+  if (!$('#home').hidden && LIM.source === 'wireless' && grid) Hiss.set(false);
   show('home'); $('#cast').hidden = !grid; paneFor(LIM.source);
 }
 function openFull(t) {
-  shownTile = t; Noise.stop();
+  shownTile = t; Noise.stop(); Hiss.set(false);
   enterStage({
     stream: t.stream, lim: true, control: !!ctlOf.get(t.id),
     title: (t.ops ? 'OPS · Windows 11 — ' : LIM.source === 'mono' ? 'Mono — ' : 'Wireless — ') + t.name,
@@ -1120,7 +1165,7 @@ function startInvia(code, ops) {
 }
 
 // ---------------------------------------------------------------- avvio
-$('#goWatch').onclick = () => { const c = $('#codeIn').value.replace(/\D/g, ''); if (c.length === 6) { $('#codeModal').hidden = true; LIM.on = false; $('#cast').hidden = true; Noise.stop(); startWatch(c); } else $('#codeIn').focus(); };
+$('#goWatch').onclick = () => { const c = $('#codeIn').value.replace(/\D/g, ''); if (c.length === 6) { $('#codeModal').hidden = true; LIM.on = false; $('#cast').hidden = true; Noise.stop(); Hiss.set(false); startWatch(c); } else $('#codeIn').focus(); };
 $('#codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#goWatch').click(); });
 $('#goWatchBtn').onclick = () => { $('#codeModal').hidden = false; $('#codeIn').focus(); };
 $('#codeNo').onclick = () => { $('#codeModal').hidden = true; };

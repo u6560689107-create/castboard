@@ -221,6 +221,13 @@ function inject(ev) {
   if (ev.t === 'draw' || ev.t === 'clear' || ev.t === 'undo') { toOverlay(ev); return; }
   if (ev.t === 'draw-ptr') { toOverlay({ t: ev.a === 'd' ? 'down' : ev.a === 'u' ? 'up' : 'move', x: ev.x, y: ev.y, id: ev.id }); return; }
   // ricerca sul web chiesta dall'iPad o dalla LIM (scrittura a mano, cerchia e cerca): apre solo una ricerca Google
+  // OPS: mostra il vero desktop di Windows di questo PC (come la sorgente OPS di una LIM)
+  if (ev.t === 'show-desktop') {
+    const r = getRobot();
+    if (r && !isMac) { try { r.keyTap('d', 'command'); } catch {} }
+    else { for (const w of BrowserWindow.getAllWindows()) { try { w.minimize(); } catch {} } }
+    return;
+  }
   if (ev.t === 'search') {
     const q = String(ev.q || '').trim().slice(0, 300);
     const now = Date.now();
