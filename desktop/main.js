@@ -286,13 +286,24 @@ async function checkUpdate(manual) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const v = await r.json();
     if (!newer(v.version, app.getVersion())) {
+      if (prefs.updTried) { prefs.updTried = null; savePrefs(); }
       if (manual) dialog.showMessageBox({ message: 'CastBoard è aggiornata', detail: 'Versione ' + app.getVersion() });
+      return;
+    }
+    // l'aggiornamento a questa versione è già stato provato e l'app è ancora vecchia: niente giri infiniti
+    if (!manual && prefs.updTried === v.version) {
+      if (prefs.updFailShown === v.version) return;
+      prefs.updFailShown = v.version; savePrefs();
+      const { response } = await dialog.showMessageBox({ type: 'warning', buttons: ['Scarica a mano', 'Più tardi'], defaultId: 0, cancelId: 1,
+        message: 'L\'aggiornamento automatico non è riuscito',
+        detail: 'Stai usando la versione ' + app.getVersion() + '. Scarica il file .zip, aprilo e trascina CastBoard nella cartella Applicazioni, sostituendo quella vecchia. Poi apri CastBoard da Applicazioni.' });
+      if (response === 0) shell.openExternal('https://github.com/u6560689107-create/castboard/releases/tag/app');
       return;
     }
     const { response } = await dialog.showMessageBox({ type: 'info', buttons: ['Aggiorna ora', 'Più tardi'], defaultId: 0, cancelId: 1,
       message: 'È disponibile una nuova versione di CastBoard (' + v.version + ')',
       detail: (v.notes || '') + '\nCastBoard si chiuderà, si aggiornerà da sola e si riaprirà.' });
-    if (response === 0) await installUpdate();
+    if (response === 0) { prefs.updTried = v.version; savePrefs(); await installUpdate(); }
   } catch (e) { if (manual) dialog.showErrorBox('CastBoard', 'Impossibile controllare gli aggiornamenti: ' + e.message); }
 }
 async function installUpdate() {
@@ -307,13 +318,28 @@ async function installUpdate() {
       const r = await net.fetch(RELEASE + file); if (!r.ok) throw new Error('HTTP ' + r.status);
       const zip = path.join(tmp, file); fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
       await new Promise((ok, ko) => spawn('ditto', ['-x', '-k', zip, tmp]).on('exit', (c) => c === 0 ? ok() : ko(new Error('estrazione non riuscita'))));
-      const appPath = path.resolve(path.dirname(app.getPath('exe')), '..', '..');           // …/CastBoard.app
+      // dove mettere la nuova versione: al posto di quella attuale, ma mai nella copia di sola lettura che
+      // macOS usa per le app aperte da Download («App Translocation»): lì va nella cartella Applicazioni
+      const cur = path.resolve(path.dirname(app.getPath('exe')), '..', '..');           // …/CastBoard.app
+      const writable = (d) => { try { fs.accessSync(d, fs.constants.W_OK); return true; } catch { return false; } };
+      let target = cur;
+      if (/AppTranslocation|\/Volumes\//.test(cur) || !writable(path.dirname(cur))) {
+        target = writable('/Applications') ? '/Applications/CastBoard.app' : path.join(os.homedir(), 'Applications', 'CastBoard.app');
+      }
+      const log = path.join(app.getPath('userData'), 'aggiornamento.log');
       const sh = path.join(tmp, 'aggiorna.sh');
       fs.writeFileSync(sh, `#!/bin/bash
+exec >"${log}" 2>&1
 while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done
-rm -rf "${appPath}" && mv "${tmp}/CastBoard.app" "${appPath}"
-xattr -cr "${appPath}" 2>/dev/null
-open "${appPath}"
+mkdir -p "$(dirname "${target}")"
+rm -rf "${target}.old"; [ -d "${target}" ] && mv "${target}" "${target}.old"
+if ditto "${tmp}/CastBoard.app" "${target}"; then
+  rm -rf "${target}.old"; xattr -cr "${target}"
+  echo "ok ${target}"
+else
+  echo "copia non riuscita"; rm -rf "${target}"; [ -d "${target}.old" ] && mv "${target}.old" "${target}"
+fi
+open "${target}"
 `);
       spawn('/bin/bash', [sh], { detached: true, stdio: 'ignore' }).unref();
     } else {
@@ -401,7 +427,7 @@ function resetAutomation() { try { require('child_process').execFile('tccutil', 
 ipcMain.on('release-all', () => { releaseAll(); closeOverlay(); });
 
 // ------------------------------------------------------------------ avvio
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   loadPrefs();
   setupCapture();
   const tmpl = [
@@ -423,6 +449,14 @@ app.whenReady().then(() => {
   if (isMac && prefs.lastVersion !== app.getVersion()) {
     if (prefs.lastVersion && !systemPreferences.isTrustedAccessibilityClient(false)) resetPermission('Accessibility');
     prefs.lastVersion = app.getVersion(); savePrefs();
+  }
+  // aperta da Download o da un disco: proponi di spostarla in Applicazioni (così gli aggiornamenti funzionano)
+  if (isMac && app.isPackaged && !app.isInApplicationsFolder() && !prefs.noMove) {
+    const { response } = await dialog.showMessageBox({ type: 'question', buttons: ['Sposta in Applicazioni', 'Non ora'], defaultId: 0, cancelId: 1,
+      message: 'Sposto CastBoard nella cartella Applicazioni?',
+      detail: 'Così si apre sempre la versione giusta e gli aggiornamenti si installano da soli.' });
+    if (response === 0) { try { if (app.moveToApplicationsFolder({ conflictHandler: () => true })) return; } catch (e) { dialog.showErrorBox('CastBoard', 'Non sono riuscito a spostarla: ' + e.message); } }
+    else { prefs.noMove = true; savePrefs(); }
   }
   startLim();   // si apre direttamente sulla schermata della LIM (IP, MAC, PIN, QR)
   setTimeout(() => checkUpdate(false), 4000);
