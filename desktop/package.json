@@ -34,6 +34,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "ops.js",
       "overlay-preload.js",
       "ui/**",
       "server/**",
@@ -52,6 +53,7 @@
         "NSMicrophoneUsageDescription": "CastBoard trasmette l'audio del computer sulla LIM.",
         "NSScreenCaptureUsageDescription": "CastBoard mostra lo schermo di questo computer sulla LIM.",
         "NSLocalNetworkUsageDescription": "CastBoard cerca le LIM sulla rete locale.",
+        "NSAppleEventsUsageDescription": "CastBoard avvia Windows 11 (OPS) nel programma UTM.",
         "NSBonjourServices": [
           "_castboard._tcp"
         ]

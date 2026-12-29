@@ -73,6 +73,20 @@ function winOpts(extra) {
     ...extra
   };
 }
+// ------------------------------------------------------------------ OPS · Windows 11 (macchina virtuale con UTM)
+const ops = require('./ops');
+let opsWin = null;
+function openOps() {
+  if (opsWin && !opsWin.isDestroyed()) { opsWin.show(); opsWin.focus(); return; }
+  opsWin = new BrowserWindow(winOpts({ width: 680, height: 760, minWidth: 560, minHeight: 600, title: 'CastBoard – OPS · Windows 11' }));
+  opsWin.loadFile(path.join(__dirname, 'ui', 'ops.html'));
+  opsWin.once('ready-to-show', () => opsWin.show());
+}
+async function startOps() {
+  if (!isMac) { const r = getRobot(); if (r) { try { r.keyTap('d', 'command'); } catch {} } return; }   // su Windows l'OPS è questo PC
+  if (prefs.opsCreated && ops.utmPath()) { try { await ops.open(); return; } catch {} }
+  openOps();
+}
 function openHome() {
   if (home && !home.isDestroyed()) { home.show(); home.focus(); return; }
   home = new BrowserWindow(winOpts({ width: 880, height: 620, minWidth: 720, minHeight: 540, title: 'CastBoard' }));
@@ -89,15 +103,16 @@ async function ensureServer() {
   }
   const r = await server.start();
   if (!server.hooks.onLocalInput) {
-    let asking = null;
+    let asking = null, opsPending = null;
     server.hooks.localStatus = () => ({ accessibility: isMac ? systemPreferences.isTrustedAccessibilityClient(false) : true, allowed: !!prefs.allowWebControl });
     server.hooks.onLocalInput = (ev) => {
       if (prefs.allowWebControl) { inject(ev); return; }
+      if (ev.t === 'ops' || ev.t === 'show-desktop' || ev.t === 'search') opsPending = ev;   // dopo «Consenti» si esegue subito
       if (asking) return;
       asking = dialog.showMessageBox({ type: 'question', buttons: ['Consenti', 'Non consentire'], defaultId: 0, cancelId: 1,
         message: 'Il sito CastBoard vuole comandare questo computer',
         detail: 'Gli iPad e i tablet collegati al sito potranno toccare, scrivere e disegnare su questo computer mentre condividi lo schermo dal sito.' })
-        .then(({ response }) => { if (response === 0) { prefs.allowWebControl = true; savePrefs(); } asking = null; });
+        .then(({ response }) => { if (response === 0) { prefs.allowWebControl = true; savePrefs(); if (opsPending) inject(opsPending); } opsPending = null; asking = null; });
     };
   }
   if (!limInfo) {
@@ -222,12 +237,7 @@ function inject(ev) {
   if (ev.t === 'draw-ptr') { toOverlay({ t: ev.a === 'd' ? 'down' : ev.a === 'u' ? 'up' : 'move', x: ev.x, y: ev.y, id: ev.id }); return; }
   // ricerca sul web chiesta dall'iPad o dalla LIM (scrittura a mano, cerchia e cerca): apre solo una ricerca Google
   // OPS: mostra il vero desktop di Windows di questo PC (come la sorgente OPS di una LIM)
-  if (ev.t === 'show-desktop') {
-    const r = getRobot();
-    if (r && !isMac) { try { r.keyTap('d', 'command'); } catch {} }
-    else { for (const w of BrowserWindow.getAllWindows()) { try { w.minimize(); } catch {} } }
-    return;
-  }
+  if (ev.t === 'show-desktop' || ev.t === 'ops') { startOps(); return; }
   if (ev.t === 'search') {
     const q = String(ev.q || '').trim().slice(0, 300);
     const now = Date.now();
@@ -364,6 +374,30 @@ ipcMain.handle('open-settings', async (_e, what) => {
   shell.openExternal('x-apple.systempreferences:com.apple.preference.security?' + pane);
 });
 ipcMain.on('input', (_e, ev) => inject(ev));
+ipcMain.handle('ops-show', () => { openOps(); return true; });
+ipcMain.handle('ops-start', () => { startOps(); return true; });
+ipcMain.handle('ops-status', () => ({ mac: isMac, arch: ops.hostArch(), utm: !!ops.utmPath(), created: !!prefs.opsCreated, free: ops.freeGB(), iso: prefs.opsIso || null }));
+ipcMain.handle('ops-pick', async () => {
+  const r = await dialog.showOpenDialog(opsWin || undefined, { title: 'Scegli il file ISO di Windows 11', filters: [{ name: 'Immagine disco ISO', extensions: ['iso'] }], properties: ['openFile'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const f = r.filePaths[0];
+  return { file: f, name: path.basename(f), arch: ops.isoArch(f), size: fs.statSync(f).size };
+});
+ipcMain.handle('ops-setup', async (e, iso) => {
+  const send = (t, p) => { if (!e.sender.isDestroyed()) e.sender.send('ops-step', { t, p }); };
+  try {
+    if (typeof iso !== 'string' || !fs.existsSync(iso)) throw new Error('file ISO non trovato');
+    const r = await ops.setup(iso, send);
+    prefs.opsCreated = true; prefs.opsIso = iso; savePrefs();
+    return { ok: true, ...r };
+  } catch (err) { return { ok: false, error: err.message, iso: err.iso }; }
+});
+ipcMain.handle('ops-open', async () => { try { await ops.open(); return { ok: true }; } catch (err) { return { ok: false, error: err.message }; } });
+ipcMain.handle('ops-link', (_e, which) => {
+  if (which === 'automation') { resetAutomation(); return shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Automation'); }
+  if (ops.MS_ISO[which]) return shell.openExternal(ops.MS_ISO[which]);
+});
+function resetAutomation() { try { require('child_process').execFile('tccutil', ['reset', 'AppleEvents', 'eu.castboard.desktop'], () => {}); } catch {} }
 ipcMain.on('release-all', () => { releaseAll(); closeOverlay(); });
 
 // ------------------------------------------------------------------ avvio
@@ -375,6 +409,7 @@ app.whenReady().then(() => {
     { label: 'CastBoard', submenu: [
       { label: 'Condividi lo schermo…', accelerator: 'CmdOrCtrl+Shift+S', click: () => openShare() },
       { label: 'Guarda una LIM…', click: () => openHome() },
+      { label: 'OPS · Windows 11…', accelerator: 'CmdOrCtrl+Shift+W', click: () => openOps() },
       { label: 'Cancella i disegni', accelerator: 'CmdOrCtrl+Shift+K', click: () => { if (overlay) toOverlay({ t: 'clear' }); } },
       { label: 'Controlla aggiornamenti…', click: () => checkUpdate(true) },
       { label: 'Schermo intero', accelerator: isMac ? 'Ctrl+Cmd+F' : 'F11', click: () => { if (limWin) limWin.setFullScreen(!limWin.isFullScreen()); } },

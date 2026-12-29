@@ -8,7 +8,7 @@ body{font-family:-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;color:#eaf
 .brand img{width:2.2rem;height:2.2rem}
 .lead{color:#a9bbe0;margin:.4rem 0 1.4rem}
 .muted{color:#5d6c88;margin:.3rem 0}
-.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
+.modes{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem}
 .mode{font:inherit;text-align:left;border:0;border-radius:14px;padding:1.2rem;background:rgba(232,240,255,.93);color:#22314f;cursor:pointer;display:flex;flex-direction:column;gap:.45rem;box-shadow:0 .8rem 2rem rgba(0,10,40,.35);transition:transform .12s}
 .mode:hover{transform:translateY(-2px)}
 .mode.primary{background:#3b82f6;color:#fff}

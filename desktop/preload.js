@@ -14,5 +14,15 @@ contextBridge.exposeInMainWorld('cb', {
   permissions: () => ipcRenderer.invoke('permissions'),
   openSettings: (what) => ipcRenderer.invoke('open-settings', what),
   input: (ev) => ipcRenderer.send('input', ev),
-  releaseAll: () => ipcRenderer.send('release-all')
+  releaseAll: () => ipcRenderer.send('release-all'),
+  ops: {
+    show: () => ipcRenderer.invoke('ops-show'),
+    start: () => ipcRenderer.invoke('ops-start'),
+    status: () => ipcRenderer.invoke('ops-status'),
+    pick: () => ipcRenderer.invoke('ops-pick'),
+    setup: (iso) => ipcRenderer.invoke('ops-setup', iso),
+    open: () => ipcRenderer.invoke('ops-open'),
+    link: (w) => ipcRenderer.invoke('ops-link', w),
+    onStep: (fn) => ipcRenderer.on('ops-step', (_e, s) => fn(s))
+  }
 });

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>CastBoard – OPS · Windows 11</title>
+<link rel="stylesheet" href="app.css">
+<style>
+.wrap{max-width:620px}
+.hero{display:flex;gap:1rem;align-items:center}
+.hero .ico{font-size:2.6rem}
+.hero h1{margin:0;font-size:1.6rem}
+.hero p{margin:.2rem 0 0;color:#9fb0d0}
+.box{background:#fff;color:#1b2a46;border-radius:16px;padding:1.2rem 1.3rem;margin-top:1rem;box-shadow:0 1rem 2.4rem rgba(0,10,40,.35)}
+.box h3{margin:0 0 .5rem;font-size:1.1rem}
+.chk{display:flex;gap:.6rem;align-items:center;margin:.35rem 0;color:#33415f}
+.chk i{font-style:normal;width:1.5rem;text-align:center}
+.file{display:flex;gap:.8rem;align-items:center;padding:.8rem;border:2px dashed #c7d2e6;border-radius:.8rem;margin-top:.6rem}
+.file b{display:block;overflow-wrap:anywhere}
+.file small{color:#5d6c88}
+.big{display:block;width:100%;margin-top:.9rem;border:0;border-radius:.8rem;padding:.95rem;font-weight:650;font-size:1.05rem;background:#3b82f6;color:#fff;cursor:pointer}
+.big.ghost{background:#eef2f9;color:#1b2a46}
+.big:disabled{opacity:.55;cursor:default}
+.warn{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:.7rem;padding:.7rem .9rem;margin-top:.7rem;font-size:.93rem}
+.ok{background:#f0fdf4;border:1px solid #86efac;color:#166534;border-radius:.7rem;padding:.7rem .9rem;margin-top:.7rem;font-size:.93rem}
+.bar{height:.55rem;border-radius:1rem;background:#e5eaf4;overflow:hidden;margin-top:.6rem}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3b82f6,#22d3ee);transition:width .2s}
+.log{margin:.6rem 0 0;padding-left:1.2rem;color:#33415f;font-size:.93rem}
+.log li.cur{font-weight:650}
+ol.tips{margin:.3rem 0 0;padding-left:1.2rem;color:#33415f}
+ol.tips li{margin:.3rem 0}
+.muted{color:#5d6c88;font-size:.88rem}
+a{color:#2563eb}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero"><span class="ico">🪟</span><div><h1>OPS · Windows 11</h1><p>Windows 11 su questo Mac, come il PC integrato di una LIM.</p></div></div>
+
+  <div class="box" id="notMac" hidden>
+    <h3>Questo computer è già un PC Windows</h3>
+    <p>Su Windows l'OPS è il computer stesso: il pulsante OPS della LIM porta al desktop di Windows.</p>
+  </div>
+
+  <div class="box" id="ready" hidden>
+    <h3>✅ Windows 11 è pronto</h3>
+    <p class="muted">Si apre nella finestra di UTM. Per il tutto schermo: menu <b>Visualizza › Schermo intero</b> di UTM, oppure Ctrl+Cmd+F.</p>
+    <button class="big" id="openBtn">🪟 Apri Windows 11</button>
+    <p class="warn" id="openErr" hidden></p>
+  </div>
+
+  <div id="wizard">
+    <div class="box">
+      <h3>1 · Controllo il Mac</h3>
+      <div class="chk"><i id="cArch">⏳</i><span id="tArch">Processore…</span></div>
+      <div class="chk"><i id="cDisk">⏳</i><span id="tDisk">Spazio sul disco…</span></div>
+      <div class="chk"><i id="cUtm">⏳</i><span id="tUtm">UTM…</span></div>
+    </div>
+
+    <div class="box">
+      <h3>2 · Scegli il tuo file ISO di Windows 11</h3>
+      <div class="file" id="fileBox" hidden><span style="font-size:1.8rem">💿</span><div><b id="fName"></b><small id="fInfo"></small></div></div>
+      <div class="warn" id="archWarn" hidden></div>
+      <button class="big ghost" id="pick">Scegli il file ISO…</button>
+    </div>
+
+    <div class="box">
+      <h3>3 · Preparo Windows 11</h3>
+      <p class="muted">L'app installa UTM (gratuito) se manca, scarica i driver per Windows, crea il PC Windows con il tuo file e lo avvia. Ci vogliono alcuni minuti.</p>
+      <button class="big" id="go" disabled>Prepara Windows 11</button>
+      <div class="bar" id="bar" hidden><i id="barI"></i></div>
+      <ol class="log" id="log"></ol>
+      <div class="warn" id="err" hidden></div>
+    </div>
+  </div>
+
+  <div class="box" id="tips" hidden>
+    <h3>Durante l'installazione di Windows</h3>
+    <ol class="tips">
+      <li>Se compare <b>«Press any key to boot from CD or DVD»</b>, clicca nella finestra e premi un tasto.</li>
+      <li>Scegli lingua e tastiera <b>Italiano</b>.</li>
+      <li>Se Windows chiede il codice Product Key e non ce l'hai, premi <b>«Non ho un codice Product Key»</b>: Windows si installa e funziona, ma senza attivazione ha alcune limitazioni (per esempio sullo sfondo) e chiede di attivarlo.</li>
+      <li>Scegli l'edizione (per esempio Windows 11 Pro), poi il disco da 64 GB, e segui le schermate.</li>
+      <li>Alla fine si installano da soli i driver di UTM; se non succede, apri il disco <b>UTM Guest Tools</b> in Esplora file e avvia il programma che c'è dentro.</li>
+    </ol>
+  </div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+let iso = null, st = null;
+const set = (k, ok, t) => { $('#c' + k).textContent = ok === true ? '✅' : ok === false ? '⚠️' : '⏳'; $('#t' + k).textContent = t; };
+const gb = (b) => (b / 2 ** 30).toFixed(1).replace('.', ',') + ' GB';
+const archName = (a) => a === 'arm64' ? 'ARM64 (per Mac con chip Apple)' : a === 'x64' ? 'x64 (per Mac con processore Intel)' : 'tipo non riconosciuto';
+
+async function refresh() {
+  st = await cb.ops.status();
+  if (!st.mac) { $('#notMac').hidden = false; $('#wizard').hidden = true; return; }
+  set('Arch', true, st.arch === 'arm64' ? 'Mac con chip Apple: serve Windows 11 ARM64' : 'Mac con processore Intel: serve Windows 11 x64');
+  set('Disk', st.free == null ? null : st.free >= 30, st.free == null ? 'Spazio sul disco: non so dirlo' : st.free >= 30 ? `Spazio libero: ${st.free} GB` : `Spazio libero: ${st.free} GB, ne servono almeno 30`);
+  set('Utm', st.utm ? true : null, st.utm ? 'UTM è installato' : 'UTM non c\'è ancora: lo installo io');
+  if (st.created) { $('#ready').hidden = false; $('#wizard').hidden = true; $('#tips').hidden = false; }
+}
+function checkIso() {
+  const bad = iso && iso.arch && iso.arch !== st.arch;
+  $('#archWarn').hidden = !bad && !(iso && !iso.arch);
+  if (bad) $('#archWarn').innerHTML = `Questo file è per ${archName(iso.arch)}, ma questo Mac ha bisogno della versione <b>${archName(st.arch)}</b>. Microsoft la offre sul suo sito: <a href="#" id="msLink">apri la pagina di download di Microsoft</a>.`;
+  else if (iso && !iso.arch) $('#archWarn').textContent = 'Non riesco a capire se il file è ARM64 o x64: provo lo stesso.';
+  const l = $('#msLink'); if (l) l.onclick = (e) => { e.preventDefault(); cb.ops.link(st.arch); };
+  $('#go').disabled = !iso || bad || (st.free != null && st.free < 30);
+}
+$('#pick').onclick = async () => {
+  const f = await cb.ops.pick(); if (!f) return;
+  iso = f; $('#fileBox').hidden = false; $('#fName').textContent = f.name; $('#fInfo').textContent = gb(f.size) + ' · ' + archName(f.arch);
+  checkIso();
+};
+cb.ops.onStep(({ t, p }) => {
+  if (t) { const li = document.createElement('li'); li.textContent = t; [...$('#log').children].forEach((x) => x.classList.remove('cur')); li.className = 'cur'; $('#log').appendChild(li); $('#bar').hidden = true; }
+  if (p != null && p >= 0) { $('#bar').hidden = false; $('#barI').style.width = p + '%'; }
+});
+$('#go').onclick = async () => {
+  $('#go').disabled = true; $('#pick').disabled = true; $('#err').hidden = true; $('#log').innerHTML = '';
+  const r = await cb.ops.setup(iso.file);
+  $('#bar').hidden = true;
+  if (r.ok) { $('#tips').hidden = false; const li = document.createElement('li'); li.textContent = '✅ Fatto: Windows 11 si sta avviando nella finestra di UTM.'; $('#log').appendChild(li); setTimeout(refresh, 1500); return; }
+  $('#err').hidden = false; $('#go').disabled = false; $('#pick').disabled = false;
+  if (r.error === 'automation') { $('#err').innerHTML = 'macOS non ha dato a CastBoard il permesso di usare UTM. <a href="#" id="autoLink">Apri le impostazioni</a>, attiva <b>CastBoard › UTM</b> in Automazione e premi di nuovo «Prepara Windows 11».'; $('#autoLink').onclick = (e) => { e.preventDefault(); cb.ops.link('automation'); }; }
+  else if (r.error === 'iso-arch') { iso.arch = r.iso; checkIso(); $('#err').hidden = true; }
+  else $('#err').textContent = 'Non sono riuscito a finire: ' + r.error;
+};
+$('#openBtn').onclick = async () => {
+  $('#openErr').hidden = true;
+  const r = await cb.ops.open();
+  if (!r.ok) { $('#openErr').hidden = false; if (r.error === 'automation') { $('#openErr').innerHTML = 'Consenti a CastBoard di usare UTM: <a href="#" id="al2">apri le impostazioni</a> e attiva CastBoard › UTM in Automazione.'; $('#al2').onclick = (e) => { e.preventDefault(); cb.ops.link('automation'); }; } else $('#openErr').textContent = r.error; }
+};
+refresh();
+</script>
+</body>
+</html>
