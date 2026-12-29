@@ -241,6 +241,7 @@ body.theme2 .tb{color:#1b2a46}
         <div class="st"><span class="dot" id="dNet"></span><span id="tNet">Collegamento…</span></div>
         <div class="st"><span class="dot" id="dAud"></span><span id="tAud"></span></div>
         <div class="st"><span class="dot" id="dView"></span><span id="tView">Nessun dispositivo collegato</span></div>
+        <div class="st"><span class="dot" id="dCtl"></span><span id="tCtl">Comando dall'iPad: cerco l'app CastBoard…</span></div>
         <div class="row">
           <button class="big ghost" id="clearAll">🗑 Cancella disegni</button>
           <button class="big ghost" id="pip" hidden>🪟 Finestra mobile</button>
@@ -408,7 +409,45 @@ $('#goShare').onclick = async () => {
   const st = vt.getSettings(); $('#res').textContent = st.width ? st.width + '×' + st.height : '';
   keepAwake();
   openPeer();
+  findLocalApp();
 };
+
+// ---------------------------------------------------------------- comando del computer tramite l'app CastBoard aperta su questo computer
+// Il browser da solo non può cliccare o scrivere sul computer: lo fa l'app CastBoard (anche solo aperta in sottofondo).
+let localWs = null, localStatus = {}, localTimer = 0;
+const localReady = () => !!(localWs && localStatus.accessibility);
+function setCtlStatus() {
+  if (!localWs) dot('Ctl', 'warn', "Comando dall'iPad: apri l'app CastBoard su questo computer");
+  else if (!localStatus.accessibility) dot('Ctl', 'warn', "Comando dall'iPad: nell'app CastBoard attiva il permesso Accessibilità");
+  else dot('Ctl', 'ok', localStatus.allowed ? "Comando dall'iPad attivo" : "Comando dall'iPad attivo (al primo tocco l'app chiede conferma)");
+  for (const o of conns.values()) if (o.conn.open) o.conn.send({ t: 'hello', control: localReady() });
+}
+function findLocalApp() {
+  clearTimeout(localTimer);
+  if (!stream || localWs) return;
+  const ports = [8080, 8090, 8100, 8110];
+  let i = 0;
+  const next = () => {
+    if (!stream || localWs) return;
+    if (i >= ports.length) { setCtlStatus(); localTimer = setTimeout(findLocalApp, 5000); return; }
+    let w; try { w = new WebSocket('ws://127.0.0.1:' + ports[i++] + '/ws'); } catch { next(); return; }
+    let done = false;
+    const fail = () => { if (done) return; done = true; try { w.close(); } catch {} next(); };
+    w.onopen = () => w.send(JSON.stringify({ type: 'hello', role: 'local' }));
+    w.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.type === 'welcome' && m.role === 'local') { done = true; localWs = w; localStatus = m.status || {}; setCtlStatus(); }
+      else if (m.type === 'status') { const was = localReady(), wasA = localStatus.allowed; localStatus = m.status || {}; if (was !== localReady() || wasA !== localStatus.allowed) setCtlStatus(); }
+      else if (m.type === 'error') fail();
+    };
+    w.onerror = fail;
+    w.onclose = () => { if (localWs === w) { localWs = null; setCtlStatus(); localTimer = setTimeout(findLocalApp, 3000); } else fail(); };
+    setTimeout(() => { if (!done && w.readyState !== 1) fail(); }, 1500);
+  };
+  next();
+}
+setInterval(() => { if (localWs && localWs.readyState === 1) localWs.send(JSON.stringify({ type: 'status' })); }, 3000);
+function toLocal(ev) { if (localWs && localWs.readyState === 1) localWs.send(JSON.stringify({ type: 'input', ev })); }
 
 function openPeer() {
   code = String(Math.floor(100000 + Math.random() * 900000));
@@ -429,6 +468,7 @@ function openPeer() {
   peer.on('connection', (conn) => {
     conn.on('open', () => {
       const v = { conn, call: null }; conns.set(conn.peer, v);
+      conn.send({ t: 'hello', control: localReady() });
       conn.send({ t: 'state', strokes: sLayer.strokes });
       v.call = peer.call(conn.peer, stream, { sdpTransform: musicSdp });
       v.call.on('close', () => {});
@@ -436,7 +476,12 @@ function openPeer() {
     });
     conn.on('data', (m) => {
       if (!m || typeof m !== 'object') return;
+      if (m.t === 'ctl') { if (localReady() && m.ev && typeof m.ev === 'object') toLocal(m.ev); return; }   // tocco e tastiera → app
       if (!['ink', 'undo', 'clear', 'ptr'].includes(m.t)) return;
+      // disegni sopra tutto lo schermo del computer (tramite l'app, se aperta)
+      if (m.t === 'ink') toLocal({ t: 'draw', p: m.s, id: m.id, x: m.x, y: m.y, pr: m.p, c: m.c, w: m.w });
+      else if (m.t === 'undo' || m.t === 'clear') toLocal({ t: m.t });
+      else if (m.t === 'ptr') toLocal({ t: 'draw-ptr', a: m.a, x: m.x, y: m.y, id: conn.peer });
       if (m.t === 'ptr') m.who = conn.peer;
       sLayer.apply(m);
       for (const [id, o] of conns) if (id !== conn.peer && o.conn.open) o.conn.send(m);   // a tutti gli altri
@@ -450,13 +495,14 @@ function count() {
   dot('View', n ? 'ok' : '', n ? `${n} ${n === 1 ? 'dispositivo collegato' : 'dispositivi collegati'}` : 'Nessun dispositivo collegato');
 }
 function broadcast(m) { for (const o of conns.values()) if (o.conn.open) o.conn.send(m); }
-$('#clearAll').onclick = () => { const m = { t: 'clear' }; sLayer.apply(m); broadcast(m); };
+$('#clearAll').onclick = () => { const m = { t: 'clear' }; sLayer.apply(m); broadcast(m); toLocal({ t: 'clear' }); };
 function stopShare() {
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null;
   for (const o of conns.values()) { try { o.call && o.call.close(); o.conn.close(); } catch {} }
   conns.clear();
   try { peer && peer.destroy(); } catch {} peer = null;
   if (wake) { wake.release().catch(() => {}); wake = null; }
+  clearTimeout(localTimer); try { localWs && localWs.close(); } catch {} localWs = null;
   show('home');
   if (!limPeer) openLim();
 }

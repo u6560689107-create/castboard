@@ -88,6 +88,18 @@ async function ensureServer() {
     server = require('./server/server.js');
   }
   const r = await server.start();
+  if (!server.hooks.onLocalInput) {
+    let asking = null;
+    server.hooks.localStatus = () => ({ accessibility: isMac ? systemPreferences.isTrustedAccessibilityClient(false) : true, allowed: !!prefs.allowWebControl });
+    server.hooks.onLocalInput = (ev) => {
+      if (prefs.allowWebControl) { inject(ev); return; }
+      if (asking) return;
+      asking = dialog.showMessageBox({ type: 'question', buttons: ['Consenti', 'Non consentire'], defaultId: 0, cancelId: 1,
+        message: 'Il sito CastBoard vuole comandare questo computer',
+        detail: 'Gli iPad e i tablet collegati al sito potranno toccare, scrivere e disegnare su questo computer mentre condividi lo schermo dal sito.' })
+        .then(({ response }) => { if (response === 0) { prefs.allowWebControl = true; savePrefs(); } asking = null; });
+    };
+  }
   if (!limInfo) {
     const os = require('os');
     limInfo = { ...r, name: os.hostname().replace(/\.local$/, '') };

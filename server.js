@@ -177,6 +177,14 @@ function onHello(ws, m, local) {
     for (const s of senders.values()) if (!s.ws.viewersOnly) send(s.ws, { type: 'receiver-ready' });
     return;
   }
+  if (m.role === 'local') {
+    // Il sito CastBoard aperto su QUESTO computer passa all'app i tocchi e la tastiera arrivati dall'iPad
+    const okOrigin = !ws.origin || ws.origin === 'https://u6560689107-create.github.io' || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(ws.origin);
+    if (!local || !okOrigin || typeof hooks.onLocalInput !== 'function') return send(ws, { type: 'error', code: 'local-denied' });
+    ws.role = 'local';
+    send(ws, { type: 'welcome', role: 'local', status: hooks.localStatus ? hooks.localStatus() : {} });
+    return;
+  }
   if (String(m.pin) !== PIN) return send(ws, { type: 'error', code: 'bad-pin' });
 
   if (m.role === 'sender') {
@@ -237,6 +245,11 @@ function route(ws, m) {
     } else if (m.type === 'bye') { ws.bye = true; ws.close(); }
     return;
   }
+  if (ws.role === 'local') {
+    if (m.type === 'input' && m.ev && typeof m.ev === 'object') hooks.onLocalInput(m.ev);
+    else if (m.type === 'status') send(ws, { type: 'status', status: hooks.localStatus ? hooks.localStatus() : {} });
+    return;
+  }
   if (ws.role === 'viewer') {
     if (m.type === 'signal' && senders.has(m.to)) send(senders.get(m.to).ws, { type: 'signal', from: ws.id, data: m.data });
     else if (m.type === 'input' && canControl(m.to)) send(agents.get(m.to), { type: 'input', ev: m.ev });
@@ -286,6 +299,7 @@ function attachWss(server) {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
     const local = isLoopback(req.socket.remoteAddress);
+    ws.origin = req.headers.origin || '';
     ws.on('message', (raw) => {
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!ws.role) { if (m.type === 'hello') onHello(ws, m, local); return; }
@@ -402,7 +416,8 @@ function stop() {
   try { airplayStopping = true; airplayProc && airplayProc.kill(); } catch {}
   return new Promise((r) => { httpServer.close(() => httpsServer.close(() => r())); setTimeout(r, 1500); });
 }
-module.exports = { start, stop, PIN };
+const hooks = {};   // l'app desktop imposta onLocalInput / localStatus
+module.exports = { start, stop, PIN, hooks };
 
 if (require.main === module) {
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
