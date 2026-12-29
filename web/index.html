@@ -24,45 +24,190 @@ button,input{font:inherit}
 </head>
 <body>
 
-<!-- ============ HOME ============ -->
+<!-- ============ HOME: schermata LIM (come l'app) ============ -->
 <style>
-.wrap{max-width:980px;margin:0 auto;padding:max(1.4rem,env(safe-area-inset-top)) 1.2rem 2rem}
-.brand{display:flex;align-items:center;gap:.6rem;font-weight:700;font-size:1.3rem}
-.brand img{width:2.1rem;height:2.1rem;border-radius:.5rem}
-.lead{color:#a9bbe0;margin:.3rem 0 1.6rem;max-width:44rem}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1.1rem}
+#home{position:fixed;inset:0;display:flex;flex-direction:column;padding:max(1.4rem,env(safe-area-inset-top)) clamp(1rem,4vw,4.5rem) 2rem;overflow:auto}
+.topbar{display:flex;align-items:center;gap:clamp(.6rem,2.5vw,2.6rem);min-height:3rem;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:.55rem;font-weight:700;font-size:1.25rem;margin-right:auto}
+.logo svg{width:1.9rem;height:1.9rem}
+.tb{display:flex;align-items:center;gap:.45rem;background:none;border:0;color:#eaf1ff;padding:.5rem .4rem;border-radius:.5rem;cursor:pointer;font-size:1rem;min-height:44px}
+.tb:hover{background:rgba(255,255,255,.08)}
+.tb svg{width:1.2rem;height:1.2rem}
+.radio{width:1.05rem;height:1.05rem;border-radius:50%;border:2px solid currentColor;display:inline-grid;place-items:center}
+.radio i{width:.5rem;height:.5rem;border-radius:50%;background:currentColor;opacity:0}
+body.theme2 .radio i{opacity:1}
+.lim{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.55fr);gap:clamp(1rem,2.5vw,2.6rem);margin-top:clamp(1rem,3vh,3rem);min-height:0}
+@media(max-width:900px){.lim{grid-template-columns:1fr}}
+.lcard{background:rgba(232,240,255,.93);color:#22314f;border-radius:.9rem;box-shadow:0 1.2rem 3rem rgba(0,10,40,.45)}
+body.theme2 .lcard{background:#fff}
+.lcard.left{display:flex;flex-direction:column;align-items:center;padding:2.2rem 1.8rem 1.6rem}
+.lcard.left .head{align-self:stretch}
+.lcard h2{font-size:1.45rem;margin:0 0 .6rem}
+.kv{font-size:.95rem;color:#5a6a8a;line-height:1.55}
+.kv span{color:#2f6fe0}
+.pin{margin-top:.5rem;display:flex;align-items:baseline;gap:.6rem;color:#5a6a8a}
+.pin strong{font-size:2rem;letter-spacing:.22em;color:#22314f;font-variant-numeric:tabular-nums}
+.qrbox{margin-top:1rem;background:#fff;border-radius:.7rem;padding:.8rem;box-shadow:0 .3rem 1.2rem rgba(30,60,120,.12);width:min(15rem,80%);aspect-ratio:1;display:grid;place-items:center}
+.qrbox canvas{width:100%!important;height:100%!important;image-rendering:pixelated}
+.capt{margin-top:.9rem;font-size:.9rem;text-align:center;color:#5a6a8a}
+.capt code{display:block;font-family:inherit;color:#2f6fe0;font-size:.8rem;margin-top:.25rem;overflow-wrap:anywhere}
+.pfs{margin-top:auto;padding-top:1rem;display:grid;gap:.35rem;width:100%;font-size:.82rem;color:#5a6a8a}
+.pf{display:flex;justify-content:space-between;gap:.6rem;border-top:1px solid rgba(90,106,138,.18);padding-top:.35rem}
+.pf b{color:#22314f}
+.lcard.right{display:grid;grid-template-rows:minmax(0,1fr) auto;padding:1.8rem 2.2rem;gap:1.2rem}
+.illus{display:grid;place-items:center;min-height:0}
+.illus svg{width:100%;height:100%;max-height:52vh}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:1.2rem}
+.step{display:flex;gap:.8rem;font-size:.95rem;line-height:1.4;color:#5a6a8a}
+.step .n{flex:none;width:1.9rem;height:1.9rem;border-radius:50%;background:#3b82f6;color:#fff;display:grid;place-items:center;font-weight:700}
+.step b{color:#22314f;display:block}
+body.theme2{background:radial-gradient(ellipse 60% 60% at 30% 40%,rgba(255,255,255,.9),transparent 70%),linear-gradient(160deg,#dfe8f6,#c5d6f0 55%,#e8eef8);color:#1b2a46}
+body.theme2 .tb{color:#1b2a46}
+.modal{position:fixed;inset:0;background:rgba(5,10,30,.6);display:grid;place-items:center;z-index:30}
+.modal .box{background:#fff;color:#1b2a46;border-radius:16px;padding:1.5rem;width:min(380px,92vw)}
+.modal h3{margin:0 0 .3rem}
+</style>
+<section id="home" hidden>
+  <header class="topbar">
+    <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="17" rx="3" fill="#3b82f6"/><rect x="6" y="8" width="20" height="11" rx="1.5" fill="#93c5fd" opacity=".45"/><path d="M4 26.5a3.5 3.5 0 0 1 3.5-3.5M4 30.5a7.5 7.5 0 0 1 7.5-7.5" stroke="#93c5fd" stroke-width="2" fill="none" stroke-linecap="round"/></svg>CastBoard</div>
+    <button class="tb" id="goShare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M12 7v6M9 10l3-3 3 3"/></svg>Condividi schermo</button>
+    <button class="tb" id="goWatchBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Guarda</button>
+    <button class="tb" id="btnTheme"><span class="radio"><i></i></span>Tema 2</button>
+    <button class="tb" id="btnFull" aria-label="Schermo intero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </header>
+  <p class="err" id="shareErr" hidden style="color:#fecaca"></p>
+  <main class="lim">
+    <section class="lcard left">
+      <div class="head">
+        <h2>Trasmissione wireless</h2>
+        <div class="kv">Rete: qualsiasi, anche diversa da questa</div>
+        <div class="kv">Nome: <span id="limName">LIM</span></div>
+        <div class="pin">CODICE <strong id="limCode">······</strong></div>
+      </div>
+      <div class="qrbox"><canvas id="limQr"></canvas></div>
+      <div class="capt">Scansiona il codice QR per condividere lo schermo<code id="limUrl"></code></div>
+      <div class="pfs">
+        <div class="pf"><b>PC e Mac</b><span>browser</span></div>
+        <div class="pf"><b>iPad / iPhone</b><span>Guarda e disegna</span></div>
+        <div class="pf" id="limState"><b>Stato</b><span>Collegamento…</span></div>
+      </div>
+    </section>
+    <section class="lcard right">
+      <div class="illus"><svg viewBox="0 0 900 470" role="img" aria-label="Più dispositivi che trasmettono sulla LIM">
+          <defs>
+            <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7aa7d9"/><stop offset="1" stop-color="#d8e6f5"/></linearGradient>
+            <linearGradient id="gSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d5f8f"/><stop offset="1" stop-color="#173c63"/></linearGradient>
+            <linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity=".45"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></linearGradient>
+            <linearGradient id="gDusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5d8a"/><stop offset="1" stop-color="#e9b98a"/></linearGradient>
+            <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0b1f45" flood-opacity=".25"/></filter>
+          </defs>
+          <!-- display -->
+          <g filter="url(#sh)">
+            <rect x="120" y="20" width="660" height="370" rx="10" fill="#1d2433"/>
+            <rect x="130" y="30" width="640" height="350" rx="4" fill="#fff"/>
+          </g>
+          <!-- tile 1: dashboard -->
+          <rect x="132" y="32" width="317" height="173" fill="#f6f8fc"/>
+          <rect x="132" y="32" width="58" height="173" fill="#eef2f9"/>
+          <circle cx="161" cy="55" r="11" fill="#c9d6ea"/>
+          <g fill="#c9d6ea"><rect x="145" y="80" width="32" height="5" rx="2"/><rect x="145" y="95" width="28" height="5" rx="2"/><rect x="145" y="110" width="32" height="5" rx="2"/><rect x="145" y="125" width="24" height="5" rx="2"/></g>
+          <g font-family="Segoe UI,Roboto,sans-serif" font-weight="700" fill="#22314f" font-size="15"><text x="215" y="62">€1,550</text><text x="300" y="62">26</text><text x="380" y="62">359</text></g>
+          <path d="M205 185 C235 180 245 160 265 150 S300 95 320 120 340 175 360 160 395 105 440 120 L440 200 L205 200Z" fill="url(#gArea)"/>
+          <path d="M205 185 C235 180 245 160 265 150 S300 95 320 120 340 175 360 160 395 105 440 120" fill="none" stroke="#3b82f6" stroke-width="2.5"/>
+          <!-- tile 2: landscape -->
+          <rect x="451" y="32" width="317" height="173" fill="url(#gSky)"/>
+          <path d="M451 140 L520 80 L560 110 L610 60 L680 120 L720 95 L768 130 L768 205 L451 205Z" fill="#2c4766"/>
+          <path d="M451 160 L768 150 L768 205 L451 205Z" fill="url(#gSea)"/>
+          <ellipse cx="600" cy="158" rx="140" ry="10" fill="#e8f0fa" opacity=".55"/>
+          <!-- tile 3: town -->
+          <rect x="132" y="207" width="317" height="171" fill="url(#gDusk)"/>
+          <g fill="#f2efe8"><rect x="160" y="270" width="30" height="40"/><rect x="195" y="260" width="40" height="50"/><rect x="240" y="275" width="28" height="35"/><rect x="290" y="245" width="26" height="65"/><rect x="330" y="268" width="50" height="42"/><rect x="390" y="262" width="34" height="48"/></g>
+          <rect x="132" y="310" width="317" height="68" fill="#1f3a5c"/>
+          <g fill="#fff" opacity=".8"><path d="M170 330 l20 0 -4 8 -12 0z"/><path d="M240 340 l26 0 -5 9 -16 0z"/><path d="M330 328 l18 0 -4 7 -10 0z"/></g>
+          <!-- tile 4: revenue -->
+          <rect x="451" y="207" width="317" height="171" fill="#f6f8fc"/>
+          <text x="468" y="232" font-family="Segoe UI,Roboto,sans-serif" font-size="12" font-weight="600" fill="#22314f">Statistiche</text>
+          <path d="M468 300 q20 -30 40 -5 t40 0 40 -8 40 5 40 -20" fill="none" stroke="#3b82f6" stroke-width="2.5"/>
+          <circle cx="720" cy="285" r="28" fill="none" stroke="#e5e9f2" stroke-width="7"/>
+          <circle cx="720" cy="285" r="28" fill="none" stroke="#ef4444" stroke-width="7" stroke-dasharray="130 200" transform="rotate(-90 720 285)"/>
+          <g fill="#e1e7f2"><rect x="468" y="330" width="90" height="36" rx="5"/><rect x="568" y="330" width="90" height="36" rx="5"/></g>
+          <!-- stand -->
+          <rect x="430" y="390" width="40" height="18" fill="#1d2433"/>
+          <!-- tablet -->
+          <g filter="url(#sh)"><rect x="40" y="300" width="170" height="120" rx="10" fill="#1d2433"/><rect x="48" y="308" width="154" height="104" rx="4" fill="#f6f8fc"/>
+          <path d="M58 395 C80 390 90 360 110 365 S140 340 190 350" fill="none" stroke="#3b82f6" stroke-width="2"/></g>
+          <!-- phone -->
+          <g filter="url(#sh)"><rect x="225" y="345" width="62" height="110" rx="10" fill="#1d2433"/><rect x="230" y="352" width="52" height="96" rx="5" fill="url(#gDusk)"/></g>
+          <!-- dongle -->
+          <ellipse cx="610" cy="430" rx="34" ry="11" fill="#1d2433"/><ellipse cx="610" cy="426" rx="28" ry="8" fill="#323b4e"/>
+          <path d="M640 430 C680 440 690 440 700 438" stroke="#1d2433" stroke-width="3" fill="none"/>
+          <!-- laptop -->
+          <g filter="url(#sh)"><rect x="690" y="300" width="190" height="125" rx="8" fill="#1d2433"/><rect x="698" y="308" width="174" height="109" rx="3" fill="url(#gSky)"/>
+          <path d="M698 380 L740 345 L770 365 L800 335 L840 370 L872 355 L872 417 L698 417Z" fill="#2c4766"/>
+          <path d="M670 425 L900 425 L888 440 L682 440Z" fill="#c6ccd8"/></g>
+          <!-- waves -->
+          <g fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" opacity=".8">
+            <path d="M300 395 a18 18 0 0 1 18 -18"/><path d="M300 405 a30 30 0 0 1 30 -30"/>
+            <path d="M675 305 a18 18 0 0 0 -18 -18"/><path d="M685 305 a30 30 0 0 0 -30 -30"/>
+          </g>
+        </svg></div>
+      <div class="steps">
+        <div class="step"><div class="n">1</div><div><b>Apri il sito</b>Su un PC o un Mac, con Chrome, Safari o Edge</div></div>
+        <div class="step"><div class="n">2</div><div><b>Scansiona il QR</b>oppure apri il sito e scrivi il codice di questa LIM</div></div>
+        <div class="step"><div class="n">3</div><div><b>Condividi</b>Schermo e audio compaiono qui, fino a 4 insieme</div></div>
+      </div>
+    </section>
+  </main>
+</section>
+
+<!-- schermi ricevuti dalla LIM web -->
+<style>
+#cast{position:fixed;inset:0;background:#000;z-index:10}
+#grid{position:absolute;inset:0;display:grid;gap:4px}
+#grid.n1{grid-template:1fr/1fr}#grid.n2{grid-template:1fr/1fr 1fr}#grid.n3,#grid.n4{grid-template:1fr 1fr/1fr 1fr}
+.tile{position:relative;background:#05070c;overflow:hidden}
+.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.tile .tag{position:absolute;left:.7rem;bottom:.6rem;font-size:.85rem;background:rgba(15,23,42,.6);padding:.25rem .7rem;border-radius:1rem}
+.tile .x{position:absolute;top:.6rem;right:.6rem;border:0;width:2.8rem;height:2.8rem;border-radius:50%;background:rgba(15,23,42,.55);color:#fff;font-size:1.1rem}
+#castSound{position:fixed;right:1.2rem;bottom:1.2rem;z-index:12;border:0;border-radius:2rem;background:#3b82f6;color:#fff;padding:.8rem 1.3rem;font-weight:600}
+</style>
+<section id="cast" hidden><div id="grid"></div><button id="castSound" hidden>🔊 Tocca per attivare l'audio</button></section>
+
+<!-- invio verso una LIM web (da PC/Mac) -->
+<section id="invia" hidden>
+  <div class="wrap" style="max-width:560px;margin:0 auto;padding:2rem 1.2rem">
+    <div class="brand" style="display:flex;align-items:center;gap:.6rem;font-weight:700;font-size:1.3rem"><img src="icon-192.png" alt="" style="width:2.1rem;border-radius:.5rem">CastBoard</div>
+    <div class="card" style="margin-top:1.2rem">
+      <h2 id="iTitle">Condividi sulla LIM</h2>
+      <p id="iInfo">Scegli il nome da mostrare e premi Avvia. Il browser ti chiede quale schermo condividere: scegli <b>Schermo intero</b> e attiva l'audio.</p>
+      <input class="code-in" id="iName" style="font-size:1.1rem;letter-spacing:0;text-align:left" maxlength="40" placeholder="Il tuo nome">
+      <button class="big" id="iStart">Avvia condivisione</button>
+      <button class="big stop" id="iStop" hidden>Interrompi condivisione</button>
+      <p class="err" id="iErr" hidden></p>
+      <div class="st"><span class="dot" id="dIn"></span><span id="tIn">Pronto</span></div>
+    </div>
+  </div>
+</section>
+
+<div class="modal" id="codeModal" hidden><div class="box">
+  <h3>Guarda un computer</h3><p style="color:#5d6c88;margin:.2rem 0">Scrivi il codice che vedi sul computer che condivide.</p>
+  <input class="code-in" id="codeIn" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000" aria-label="Codice">
+  <div style="display:flex;gap:.6rem"><button class="big ghost" id="codeNo">Annulla</button><button class="big dark" id="goWatch">Guarda</button></div>
+</div></div>
+
+<style>
 .card{background:var(--card);color:var(--ink);border-radius:16px;padding:1.5rem;box-shadow:0 1rem 2.6rem rgba(0,10,40,.35)}
 .card h2{margin:.2rem 0 .4rem;font-size:1.4rem;line-height:1.15}
 .card p{color:var(--muted);margin:.3rem 0}
 .big{display:block;width:100%;margin-top:1.1rem;border:0;border-radius:.8rem;padding:1rem;font-weight:650;font-size:1.08rem;background:var(--blue);color:#fff;cursor:pointer;min-height:48px}
-.big.dark{background:#1e3a8a}
-.big.stop{background:var(--red)}
+.big.dark{background:#1e3a8a}.big.stop{background:var(--red)}
 .code-in{width:100%;margin-top:.8rem;font-size:2rem;letter-spacing:.35em;text-align:center;padding:.6rem;border:2px solid #c7d2e6;border-radius:.7rem;color:var(--ink)}
 .code-in:focus{outline:0;border-color:var(--blue)}
 .err{color:#b91c1c;font-size:.9rem;margin-top:.5rem}
-.foot{color:#8ea2c8;font-size:.85rem;margin-top:1.4rem}
+.wrap{max-width:980px;margin:0 auto;padding:max(1.4rem,env(safe-area-inset-top)) 1.2rem 2rem}
+.brand{display:flex;align-items:center;gap:.6rem;font-weight:700;font-size:1.3rem}
+.brand img{width:2.1rem;height:2.1rem;border-radius:.5rem}
 </style>
-<section id="home" hidden>
-  <div class="wrap">
-    <div class="brand"><img src="icon-192.png" alt="">CastBoard Web</div>
-    <p class="lead">Mostra lo schermo del computer su iPad, tablet e telefoni, con l'audio. Sull'iPad puoi disegnare a mano libera e indicare col dito: lo vedono tutti. Funziona dal browser, senza installare nulla.</p>
-    <div class="cards">
-      <div class="card">
-        <h2>Condividi questo schermo</h2>
-        <p>Da usare sul Mac o sul PC. Il browser ti chiede quale schermo mostrare: scegli <b>Schermo intero</b> e attiva l'audio.</p>
-        <button class="big" id="goShare">Condividi lo schermo</button>
-        <p class="err" id="shareErr" hidden></p>
-      </div>
-      <div class="card">
-        <h2>Guarda e disegna</h2>
-        <p>Da usare su iPad, tablet o telefono. Scrivi il codice che vedi sul computer, oppure inquadra il suo QR.</p>
-        <input class="code-in" id="codeIn" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000" aria-label="Codice">
-        <button class="big dark" id="goWatch">Guarda</button>
-      </div>
-    </div>
-    <p class="foot">Computer e iPad possono essere sulla stessa Wi-Fi o su reti diverse. Le immagini passano direttamente tra i dispositivi.</p>
-  </div>
-</section>
 
 <!-- ============ CHI CONDIVIDE (Mac) ============ -->
 <style>
@@ -160,7 +305,7 @@ const PREFIX = 'castboard-web-';
 const PEER_OPTS = qs.get('srv') ? { host: qs.get('srv').split(':')[0], port: +qs.get('srv').split(':')[1] || 9000, path: '/', secure: false } : {};
 const COLORS = ['#ff3b30', '#0a84ff', '#30d158', '#ffd60a', '#000000', '#ffffff'];
 
-function show(id) { for (const s of ['home', 'send', 'watch']) $('#' + s).hidden = s !== id; }
+function show(id) { for (const s of ['home', 'send', 'watch', 'invia']) $('#' + s).hidden = s !== id; }
 function dot(k, cls, txt) { $('#d' + k).className = 'dot ' + (cls || ''); $('#t' + k).textContent = txt; }
 
 // Audio di qualità musicale (Opus stereo, banda alta)
@@ -313,6 +458,7 @@ function stopShare() {
   try { peer && peer.destroy(); } catch {} peer = null;
   if (wake) { wake.release().catch(() => {}); wake = null; }
   show('home');
+  if (!limPeer) openLim();
 }
 $('#stopShare').onclick = stopShare;
 
@@ -478,10 +624,110 @@ $('#full').onclick = () => {
 }
 
 // ---------------------------------------------------------------- avvio
-$('#goWatch').onclick = () => { const c = $('#codeIn').value.replace(/\D/g, ''); if (c.length === 6) startWatch(c); else $('#codeIn').focus(); };
+$('#goWatch').onclick = () => { const c = $('#codeIn').value.replace(/\D/g, ''); if (c.length === 6) { $('#codeModal').hidden = true; startWatch(c); } else $('#codeIn').focus(); };
 $('#codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#goWatch').click(); });
+$('#goWatchBtn').onclick = () => { $('#codeModal').hidden = false; $('#codeIn').focus(); };
+$('#codeNo').onclick = () => { $('#codeModal').hidden = true; };
+$('#btnTheme').onclick = () => { const on = document.body.classList.toggle('theme2'); try { localStorage.setItem('cb_theme', on ? '2' : '1'); } catch {} };
+try { if (localStorage.getItem('cb_theme') === '2') document.body.classList.add('theme2'); } catch {}
+$('#btnFull').onclick = () => { const el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el); };
+const LSx = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const srvQ = qs.get('srv') ? '&srv=' + qs.get('srv') : '';
+
+// ---------------------------------------------------------------- questo sito come LIM: riceve gli schermi
+let limPeer = null;
+const tiles = new Map();
+let castUnlocked = false;
+function openLim() {
+  let code = LSx.get('cb_lim_code', '');
+  if (!/^\d{6}$/.test(code)) { code = String(Math.floor(100000 + Math.random() * 900000)); LSx.set('cb_lim_code', code); }
+  $('#limName').textContent = LSx.get('cb_lim_name', 'LIM ' + code.slice(-3));
+  limPeer = new Peer('castboard-lim-' + code, PEER_OPTS);
+  const st = (t) => { $('#limState').lastElementChild.textContent = t; };
+  limPeer.on('open', () => {
+    $('#limCode').textContent = code; st('Pronta a ricevere');
+    const url = location.origin + location.pathname + '?invia=' + code + srvQ;
+    $('#limUrl').textContent = url;
+    QRCode.toCanvas($('#limQr'), url, { margin: 1, width: 420 }).catch(() => {});
+  });
+  limPeer.on('error', (e) => {
+    if (e.type === 'unavailable-id') { LSx.set('cb_lim_code', ''); limPeer.destroy(); openLim(); return; }   // codice già aperto in un'altra scheda
+    if (['network', 'server-error', 'socket-error'].includes(e.type)) st('Senza collegamento a Internet');
+  });
+  limPeer.on('disconnected', () => setTimeout(() => { try { limPeer.reconnect(); } catch {} }, 1500));
+  limPeer.on('call', (call) => {
+    if (tiles.size >= 4) { call.close(); return; }
+    call.answer(undefined, { sdpTransform: musicSdp });
+    const name = (call.metadata && call.metadata.name) || 'Dispositivo';
+    call.on('stream', (s) => addTile(call, name, s));
+    const gone = () => removeTile(call.peer);
+    call.on('close', gone); call.on('error', gone);
+  });
+}
+function castLayout() {
+  const n = tiles.size; $('#cast').hidden = n === 0;
+  $('#grid').className = 'n' + Math.min(Math.max(n, 1), 4);
+}
+function addTile(call, name, stream) {
+  let t = tiles.get(call.peer);
+  if (!t) {
+    const el = document.createElement('div'); el.className = 'tile';
+    el.innerHTML = '<video playsinline autoplay></video><div class="tag"></div><button class="x" aria-label="Chiudi">✕</button>';
+    el.querySelector('.tag').textContent = name;
+    el.querySelector('.x').onclick = () => { try { call.close(); } catch {} removeTile(call.peer); };
+    $('#grid').appendChild(el); t = { el, call, v: el.querySelector('video') }; tiles.set(call.peer, t);
+  }
+  t.v.srcObject = stream; t.v.muted = !castUnlocked;
+  t.v.play().then(() => { if (!castUnlocked && stream.getAudioTracks().length) { t.v.muted = false; t.v.play().then(() => { castUnlocked = true; }).catch(() => { t.v.muted = true; t.v.play(); $('#castSound').hidden = false; }); } })
+    .catch(() => { t.v.muted = true; t.v.play().catch(() => {}); $('#castSound').hidden = false; });
+  castLayout();
+}
+function removeTile(id) { const t = tiles.get(id); if (!t) return; t.v.srcObject = null; t.el.remove(); tiles.delete(id); castLayout(); }
+$('#castSound').onclick = () => { castUnlocked = true; $('#castSound').hidden = true; for (const t of tiles.values()) { t.v.muted = false; t.v.play().catch(() => {}); } };
+document.addEventListener('pointerdown', () => { if (!$('#castSound').hidden) $('#castSound').click(); }, true);
+
+// ---------------------------------------------------------------- invio verso una LIM web (da PC o Mac)
+function startInvia(code) {
+  show('invia');
+  $('#iName').value = LSx.get('cb_name', /Mac/.test(navigator.userAgent) ? 'Mac' : 'PC');
+  const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  if (!canShare) {
+    $('#iInfo').innerHTML = 'Da iPad e iPhone il browser non può condividere lo schermo. Puoi però <b>guardare e disegnare</b>: sul computer clicca «Condividi schermo» e inquadra il suo QR.';
+    $('#iStart').hidden = true; $('#iName').hidden = true; return;
+  }
+  let p = null, call = null, st = null;
+  const dotI = (c, t) => { $('#dIn').className = 'dot ' + c; $('#tIn').textContent = t; };
+  const stop = () => { try { call && call.close(); } catch {} try { p && p.destroy(); } catch {} if (st) st.getTracks().forEach((t) => t.stop()); st = null; $('#iStart').hidden = false; $('#iStop').hidden = true; dotI('', 'Condivisione interrotta'); };
+  $('#iStop').onclick = stop;
+  $('#iStart').onclick = async () => {
+    LSx.set('cb_name', $('#iName').value.trim());
+    try {
+      st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } },
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, systemAudio: 'include', selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'include' });
+    } catch (e) { $('#iErr').textContent = e.name === 'NotAllowedError' ? 'Condivisione annullata.' : 'Errore: ' + e.message; $('#iErr').hidden = false; return; }
+    for (const a of st.getAudioTracks()) a.contentHint = 'music';
+    st.getVideoTracks()[0].addEventListener('ended', stop);
+    $('#iStart').hidden = true; $('#iStop').hidden = false; dotI('warn', 'Collegamento alla LIM…');
+    p = new Peer(undefined, PEER_OPTS);
+    p.on('open', () => {
+      call = p.call('castboard-lim-' + code, st, { metadata: { name: $('#iName').value.trim() || 'Computer' }, sdpTransform: musicSdp });
+      call.on('stream', () => {});
+      call.peerConnection && call.peerConnection.addEventListener('connectionstatechange', () => {
+        const cs = call.peerConnection.connectionState;
+        if (cs === 'connected') dotI('ok', 'In onda sulla LIM'); else if (cs === 'failed') dotI('err', 'Collegamento perso');
+      });
+      call.on('close', () => { if (st) dotI('err', 'La LIM ha chiuso la condivisione'); });
+    });
+    p.on('error', (e) => { if (e.type === 'peer-unavailable') { dotI('err', 'Nessuna LIM con il codice ' + code + ': controlla che la pagina della LIM sia aperta'); } });
+  };
+}
+
+// ---------------------------------------------------------------- avvio
 const c0 = (qs.get('c') || '').replace(/\D/g, '');
-if (c0.length === 6) startWatch(c0); else show('home');
+const i0 = (qs.get('invia') || '').replace(/\D/g, '');
+if (c0.length === 6) startWatch(c0);
+else if (i0.length === 6) startInvia(i0);
+else { show('home'); openLim(); }
 }
 </script>
 </body>
