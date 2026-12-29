@@ -87,6 +87,18 @@ async function startOps() {
   if (prefs.opsCreated && ops.utmPath()) { try { await ops.open(); return; } catch {} }
   openOps();
 }
+// Modalità OPS: questo PC (Windows 11 nativo) diventa la sorgente OPS della LIM, senza fili
+let opsClientWin = null;
+function openOpsClient(minimized) {
+  if (opsClientWin && !opsClientWin.isDestroyed()) { opsClientWin.show(); opsClientWin.focus(); return; }
+  opsClientWin = new BrowserWindow(winOpts({ width: 620, height: 800, minWidth: 520, minHeight: 600, title: 'CastBoard – Modalità OPS' }));
+  opsClientWin.loadFile(path.join(__dirname, 'ui', 'opsclient.html'));
+  opsClientWin.once('ready-to-show', () => { if (minimized) opsClientWin.showInactive(), opsClientWin.minimize(); else opsClientWin.show(); });
+  opsClientWin.on('closed', () => { opsClientWin = null; });
+}
+function setAutostart(on) {
+  try { app.setLoginItemSettings({ openAtLogin: !!on, openAsHidden: true, args: ['--ops'] }); } catch {}
+}
 function openHome() {
   if (home && !home.isDestroyed()) { home.show(); home.focus(); return; }
   home = new BrowserWindow(winOpts({ width: 880, height: 620, minWidth: 720, minHeight: 540, title: 'CastBoard' }));
@@ -401,6 +413,19 @@ ipcMain.handle('open-settings', async (_e, what) => {
 });
 ipcMain.on('input', (_e, ev) => inject(ev));
 ipcMain.handle('ops-show', () => { openOps(); return true; });
+ipcMain.handle('ops-client', () => { openOpsClient(false); return true; });
+ipcMain.handle('ops-client-save', (_e, c) => {
+  const cur = prefs.opsClient || {};
+  const n = { ...cur };
+  if (c && typeof c === 'object') {
+    if (typeof c.code === 'string' && /^\d{6}$/.test(c.code)) n.code = c.code;
+    if (typeof c.name === 'string') n.name = c.name.slice(0, 40);
+    for (const k of ['auto', 'audio', 'on']) if (typeof c[k] === 'boolean') n[k] = c[k];
+  }
+  prefs.opsClient = n; savePrefs();
+  setAutostart(n.auto !== false && n.on);
+  return n;
+});
 ipcMain.handle('ops-start', () => { startOps(); return true; });
 ipcMain.handle('ops-status', () => ({ mac: isMac, arch: ops.hostArch(), utm: !!ops.utmPath(), created: !!prefs.opsCreated, free: ops.freeGB(), iso: prefs.opsIso || null }));
 ipcMain.handle('ops-pick', async () => {
@@ -435,7 +460,8 @@ app.whenReady().then(async () => {
     { label: 'CastBoard', submenu: [
       { label: 'Condividi lo schermo…', accelerator: 'CmdOrCtrl+Shift+S', click: () => openShare() },
       { label: 'Guarda una LIM…', click: () => openHome() },
-      { label: 'OPS · Windows 11…', accelerator: 'CmdOrCtrl+Shift+W', click: () => openOps() },
+      { label: 'Modalità OPS (questo PC come OPS della LIM)…', accelerator: 'CmdOrCtrl+Shift+O', click: () => openOpsClient(false) },
+      ...(isMac ? [{ label: 'Windows 11 in macchina virtuale (UTM)…', click: () => openOps() }] : []),
       { label: 'Cancella i disegni', accelerator: 'CmdOrCtrl+Shift+K', click: () => { if (overlay) toOverlay({ t: 'clear' }); } },
       { label: 'Controlla aggiornamenti…', click: () => checkUpdate(true) },
       { label: 'Schermo intero', accelerator: isMac ? 'Ctrl+Cmd+F' : 'F11', click: () => { if (limWin) limWin.setFullScreen(!limWin.isFullScreen()); } },
@@ -458,6 +484,8 @@ app.whenReady().then(async () => {
     if (response === 0) { try { if (app.moveToApplicationsFolder({ conflictHandler: () => true })) return; } catch (e) { dialog.showErrorBox('CastBoard', 'Non sono riuscito a spostarla: ' + e.message); } }
     else { prefs.noMove = true; savePrefs(); }
   }
+  // PC usato come OPS: all'accensione riparte la Modalità OPS invece della schermata LIM
+  if (process.argv.includes('--ops') || (prefs.opsClient && prefs.opsClient.on && prefs.opsClient.code)) { openOpsClient(process.argv.includes('--ops')); setTimeout(() => checkUpdate(false), 4000); return; }
   startLim();   // si apre direttamente sulla schermata della LIM (IP, MAC, PIN, QR)
   setTimeout(() => checkUpdate(false), 4000);
 });

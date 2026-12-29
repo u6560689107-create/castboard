@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src ws: wss: http: https: data:; media-src 'self' blob: mediastream:">
+<title>CastBoard – Modalità OPS</title>
+<link rel="stylesheet" href="app.css">
+<style>
+.wrap{max-width:600px}
+.hero{display:flex;gap:1rem;align-items:center}
+.hero .ico{font-size:2.6rem}
+.hero h1{margin:0;font-size:1.55rem}
+.hero p{margin:.2rem 0 0;color:#9fb0d0}
+.box{background:#fff;color:#1b2a46;border-radius:16px;padding:1.2rem 1.3rem;margin-top:1rem;box-shadow:0 1rem 2.4rem rgba(0,10,40,.35)}
+.box h3{margin:0 0 .4rem;font-size:1.1rem}
+label.f{display:block;margin-top:.7rem;font-weight:600;font-size:.95rem}
+input.t{width:100%;margin-top:.3rem;padding:.7rem .8rem;border:2px solid #c7d2e6;border-radius:.7rem;font-size:1.05rem;color:#1b2a46}
+input.code{font-size:1.9rem;letter-spacing:.3em;text-align:center;font-variant-numeric:tabular-nums}
+input.t:focus{outline:0;border-color:#3b82f6}
+.ck{display:flex;gap:.6rem;align-items:center;margin-top:.7rem;color:#33415f}
+.ck input{width:1.15rem;height:1.15rem;accent-color:#3b82f6}
+.big{display:block;width:100%;margin-top:1rem;border:0;border-radius:.8rem;padding:.95rem;font-weight:650;font-size:1.08rem;background:#3b82f6;color:#fff;cursor:pointer}
+.big.stop{background:#dc2626}
+.st{display:flex;align-items:center;gap:.55rem;margin-top:.5rem;font-size:.95rem;color:#1b2a46}
+.dot{width:.65rem;height:.65rem;border-radius:50%;background:#cbd5e1;flex:none}
+.dot.ok{background:#16a34a}.dot.warn{background:#d97706}.dot.err{background:#dc2626}
+.muted{color:#5d6c88;font-size:.88rem}
+ol{margin:.3rem 0 0;padding-left:1.2rem;color:#33415f}
+ol li{margin:.25rem 0}
+a{color:#93c5fd}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero"><span class="ico">🖥️</span><div><h1>Modalità OPS</h1><p>Questo PC diventa la sorgente OPS della LIM, senza fili. Windows 11 resta nativo su questo PC.</p></div></div>
+
+  <div class="box">
+    <label class="f" for="code">Codice della LIM</label>
+    <input class="t code" id="code" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000">
+    <p class="muted">È il codice grande che compare sulla schermata della LIM (sito CastBoard).</p>
+    <label class="f" for="name">Nome da mostrare sulla LIM</label>
+    <input class="t" id="name" maxlength="40" placeholder="PC OPS">
+    <label class="ck"><input type="checkbox" id="auto" checked> Avvia da solo all'accensione del PC</label>
+    <label class="ck"><input type="checkbox" id="audio" checked> Trasmetti anche l'audio</label>
+    <button class="big" id="go">Avvia OPS</button>
+    <button class="big stop" id="stop" hidden>Ferma OPS</button>
+    <div class="st"><span class="dot" id="dNet"></span><span id="tNet">Fermo</span></div>
+    <div class="st"><span class="dot" id="dCtl"></span><span id="tCtl">Tocco dalla LIM</span></div>
+  </div>
+
+  <div class="box">
+    <h3>Come funziona</h3>
+    <ol>
+      <li>Sulla LIM apri il sito CastBoard e premi la sorgente <b>OPS · Win 11</b>.</li>
+      <li>Qui scrivi il codice della LIM e premi <b>Avvia OPS</b>.</li>
+      <li>Lo schermo di questo PC compare sulla LIM a tutto schermo: toccando la LIM usi Windows. Si ricollega da solo se la rete si interrompe.</li>
+    </ol>
+    <p class="muted">Se questo PC non ha uno schermo collegato (per esempio un mini PC nascosto), usa un adattatore HDMI «dummy»: senza schermo Windows non disegna il desktop.</p>
+  </div>
+  <p class="muted" id="macVm" hidden style="color:#9fb0d0">Su Mac puoi anche usare Windows 11 in una macchina virtuale: <a href="#" id="vmLink">apri OPS · Windows 11 (UTM)</a>.</p>
+</div>
+<script src="peerjs.min.js"></script>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const LS = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const PEER_OPTS = (() => { const s = LS.get('peerSrv', ''); return s ? { host: s.split(':')[0], port: +s.split(':')[1] || 9000, path: '/', secure: false } : {}; })();
+const dot = (k, c, t) => { $('#d' + k).className = 'dot ' + (c || ''); $('#t' + k).textContent = t; };
+function musicSdp(sdp) {
+  const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i); if (!m) return sdp;
+  const re = new RegExp('a=fmtp:' + m[1] + ' ([^\\r\\n]*)'), cur = sdp.match(re), p = {};
+  if (cur) for (const kv of cur[1].split(';')) { const [k, v] = kv.split('='); if (k) p[k.trim()] = (v || '').trim(); }
+  Object.assign(p, { stereo: '1', 'sprop-stereo': '1', maxaveragebitrate: '256000', usedtx: '0', useinbandfec: '1' });
+  const line = 'a=fmtp:' + m[1] + ' ' + Object.entries(p).map(([k, v]) => k + '=' + v).join(';');
+  return cur ? sdp.replace(re, line) : sdp.replace(m[0], m[0] + '\r\n' + line);
+}
+
+let active = false, stream = null, peer = null, call = null, dc = null, retryT = 0, canCtl = false;
+async function ctlStatus() {
+  const p = await cb.permissions().catch(() => ({}));
+  canCtl = !!(p.robot && (p.accessibility !== false));
+  dot('Ctl', canCtl ? 'ok' : 'warn', canCtl ? 'Tocco dalla LIM: attivo' : (p.robot ? 'Tocco dalla LIM: attiva il permesso Accessibilità per CastBoard' : 'Tocco dalla LIM: non disponibile'));
+  if (dc && dc.open) dc.send({ t: 'hello', control: canCtl });
+}
+function onLimMsg(m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'ctl') { if (canCtl && m.ev && typeof m.ev === 'object') cb.input(m.ev); return; }
+  if (m.t === 'search') { const q = String(m.q || '').trim().slice(0, 300); if (q) cb.input({ t: 'search', q }); return; }
+  if (m.t === 'ink') cb.input({ t: 'draw', p: m.s, id: m.id, x: m.x, y: m.y, pr: m.p, c: m.c, w: m.w });
+  else if (m.t === 'undo' || m.t === 'clear') cb.input({ t: m.t });
+  else if (m.t === 'ptr') cb.input({ t: 'draw-ptr', a: m.a, x: m.x, y: m.y, id: 'lim' });
+}
+async function getScreen() {
+  if (stream && stream.getVideoTracks().some((t) => t.readyState === 'live')) return stream;
+  await cb.setCapture({ audio: $('#audio').checked });
+  stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } }, audio: $('#audio').checked });
+  const v = stream.getVideoTracks()[0]; v.contentHint = 'detail';
+  for (const a of stream.getAudioTracks()) a.contentHint = 'music';
+  v.addEventListener('ended', () => { stream = null; if (active) reconnect(); });
+  return stream;
+}
+function cleanup() {
+  try { call && call.close(); } catch {} try { dc && dc.close(); } catch {} try { peer && peer.destroy(); } catch {}
+  call = dc = peer = null; cb.releaseAll();
+}
+function reconnect() { cleanup(); clearTimeout(retryT); if (active) { dot('Net', 'warn', 'Collegamento perso: riprovo…'); retryT = setTimeout(connect, 4000); } }
+async function connect() {
+  if (!active) return;
+  const code = $('#code').value.replace(/\D/g, ''), name = $('#name').value.trim() || 'PC OPS';
+  let st;
+  try { st = await getScreen(); } catch (e) { dot('Net', 'err', 'Non riesco a catturare lo schermo: ' + e.message); retryT = setTimeout(connect, 6000); return; }
+  dot('Net', 'warn', 'Collegamento alla LIM ' + code + '…');
+  peer = new Peer(undefined, PEER_OPTS);
+  peer.on('open', () => {
+    dc = peer.connect('castboard-lim-' + code, { reliable: true, metadata: { name, ops: true } });
+    dc.on('open', () => { ctlStatus(); });
+    dc.on('data', onLimMsg);
+    dc.on('close', reconnect);
+    call = peer.call('castboard-lim-' + code, st, { metadata: { name, ops: true }, sdpTransform: musicSdp });
+    call.on('stream', () => {});
+    call.on('close', reconnect);
+    if (call.peerConnection) call.peerConnection.addEventListener('connectionstatechange', () => {
+      const s = call && call.peerConnection.connectionState;
+      if (s === 'connected') dot('Net', 'ok', 'In onda sulla LIM ' + code + ' come OPS');
+      else if (s === 'failed' || s === 'disconnected') reconnect();
+    });
+  });
+  peer.on('error', (e) => {
+    if (e.type === 'peer-unavailable') { dot('Net', 'warn', 'La LIM ' + code + ' non è aperta: riprovo tra poco…'); }
+    else if (['network', 'server-error', 'socket-error'].includes(e.type)) dot('Net', 'warn', 'Senza Internet: riprovo…');
+    reconnect();
+  });
+}
+async function start() {
+  const code = $('#code').value.replace(/\D/g, '');
+  if (code.length !== 6) { $('#code').focus(); dot('Net', 'err', 'Scrivi il codice di 6 cifre della LIM'); return; }
+  active = true; $('#go').hidden = true; $('#stop').hidden = false;
+  cb.opsClientSave({ code, name: $('#name').value.trim(), auto: $('#auto').checked, audio: $('#audio').checked, on: true });
+  cb.awake(true);
+  connect();
+}
+function stop() {
+  active = false; clearTimeout(retryT); cleanup();
+  if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null;
+  $('#go').hidden = false; $('#stop').hidden = true; dot('Net', '', 'Fermo');
+  cb.opsClientSave({ on: false });
+  cb.awake(false);
+}
+$('#go').onclick = start;
+$('#stop').onclick = stop;
+$('#auto').onchange = () => cb.opsClientSave({ auto: $('#auto').checked });
+$('#vmLink').onclick = (e) => { e.preventDefault(); cb.ops.show(); };
+(async () => {
+  const info = await cb.info();
+  const c = (info.prefs && info.prefs.opsClient) || {};
+  $('#code').value = c.code || ''; $('#name').value = c.name || info.computerName || 'PC OPS';
+  $('#auto').checked = c.auto !== false; $('#audio').checked = c.audio !== false;
+  $('#macVm').hidden = info.platform !== 'darwin';
+  ctlStatus(); setInterval(ctlStatus, 5000);
+  if (c.on && c.code) start();
+})();
+</script>
+</body>
+</html>

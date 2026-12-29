@@ -993,7 +993,7 @@ function paneFor(src) {
     $('#nsTitle').textContent = 'OPS · Windows 11';
     $('#nsText').dataset.win = onWindows ? '1' : '';
     $('#nsText').textContent = onWindows ? 'Questa LIM è un PC Windows 11: premi il pulsante blu per usarlo. Per collegare un altro PC Windows 11:' : isMacUA ? 'Con l\'app CastBoard aperta, il pulsante blu apre Windows 11 su questo Mac (prima volta: scegli il tuo file ISO nell\'app). Oppure collega un PC Windows 11:' : 'Il PC collegato alla LIM compare qui a tutto schermo e si usa toccando la LIM.';
-    $('#nsSteps').innerHTML = '<li>Sul PC Windows 11 apri l\'<b>app CastBoard</b> (serve per il tocco)</li><li>Inquadra il QR o apri il sito e scrivi il codice <b>' + limCode + '</b></li><li>Scegli <b>OPS</b> e premi <b>Avvia</b></li>';
+    $('#nsSteps').innerHTML = '<li>Sul PC Windows 11 apri l\'<b>app CastBoard</b> › <b>Modalità OPS</b></li><li>Scrivi il codice <b>' + limCode + '</b> e premi <b>Avvia OPS</b>: da quel momento si ricollega da solo a ogni accensione</li><li>Senza app: inquadra il QR, scegli <b>OPS</b> e premi <b>Avvia</b></li>';
   } else {
     $('#nsTitle').textContent = 'Mono';
     $('#nsText').textContent = 'Un solo schermo, a tutto schermo, con Indica, Disegna e Comanda.';

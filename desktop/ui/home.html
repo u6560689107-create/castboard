@@ -19,7 +19,7 @@
       <span class="ico">📺</span><b>Usa come LIM</b><span>Questo computer riceve gli schermi di PC, telefoni e tablet e li mostra a tutto schermo.</span>
     </button>
     <button class="mode" id="mOps">
-      <span class="ico">🪟</span><b>OPS · Windows 11</b><span>Usa Windows 11 su questo Mac, come il PC integrato di una LIM, con il tuo file ISO.</span>
+      <span class="ico">🪟</span><b>Modalità OPS</b><span>Questo PC Windows 11 diventa la sorgente OPS della LIM, senza fili: si usa toccando la LIM.</span>
     </button>
     <button class="mode" id="mWatch">
       <span class="ico">👀</span><b>Guarda</b><span>Vedi in una finestra quello che si sta proiettando su una LIM.</span>
@@ -54,7 +54,7 @@
   $('#autoLim').onchange = () => cb.setPrefs({ autoLim: $('#autoLim').checked });
   $('#mShare').onclick = () => cb.mode('share');
   $('#mLim').onclick = () => cb.mode('lim');
-  $('#mOps').onclick = () => cb.ops.start();
+  $('#mOps').onclick = () => cb.ops.client();
   $('#mWatch').onclick = async () => { $('#watchCard').hidden = false; render(await cb.lims()); };
   cb.onLims(render);
   function render(list) {

@@ -15,8 +15,10 @@ contextBridge.exposeInMainWorld('cb', {
   openSettings: (what) => ipcRenderer.invoke('open-settings', what),
   input: (ev) => ipcRenderer.send('input', ev),
   releaseAll: () => ipcRenderer.send('release-all'),
+  opsClientSave: (c) => ipcRenderer.invoke('ops-client-save', c),
   ops: {
     show: () => ipcRenderer.invoke('ops-show'),
+    client: () => ipcRenderer.invoke('ops-client'),
     start: () => ipcRenderer.invoke('ops-start'),
     status: () => ipcRenderer.invoke('ops-status'),
     pick: () => ipcRenderer.invoke('ops-pick'),
