@@ -47,6 +47,9 @@ a{color:#2563eb}
     <p class="muted">Si apre nella finestra di UTM. Per il tutto schermo: menu <b>Visualizza › Schermo intero</b> di UTM, oppure Ctrl+Cmd+F.</p>
     <button class="big" id="openBtn">🪟 Apri Windows 11</button>
     <p class="warn" id="openErr" hidden></p>
+    <button class="big ghost" id="fixBtn">🔧 Ripara l'avvio di Windows</button>
+    <p class="muted">Usalo se UTM mostra «QEMU error», per esempio «Bus 'ide.0' not found».</p>
+    <ol class="log" id="fixLog"></ol>
   </div>
 
   <div id="wizard">
@@ -113,7 +116,14 @@ $('#pick').onclick = async () => {
   iso = f; $('#fileBox').hidden = false; $('#fName').textContent = f.name; $('#fInfo').textContent = gb(f.size) + ' · ' + archName(f.arch);
   checkIso();
 };
+$('#fixBtn').onclick = async () => {
+  $('#fixBtn').disabled = true; $('#openErr').hidden = true; $('#fixLog').innerHTML = '';
+  fixing = true; const r = await cb.ops.repair(); fixing = false; $('#fixBtn').disabled = false;
+  const li = document.createElement('li'); li.textContent = r.ok ? '✅ Sistemato: Windows 11 si sta avviando in UTM.' : '⚠️ ' + r.error; $('#fixLog').appendChild(li);
+};
+let fixing = false;
 cb.ops.onStep(({ t, p }) => {
+  if (fixing && t) { const li = document.createElement('li'); li.textContent = t; $('#fixLog').appendChild(li); return; }
   if (t) { const li = document.createElement('li'); li.textContent = t; [...$('#log').children].forEach((x) => x.classList.remove('cur')); li.className = 'cur'; $('#log').appendChild(li); $('#bar').hidden = true; }
   if (p != null && p >= 0) { $('#bar').hidden = false; $('#barI').style.width = p + '%'; }
 });

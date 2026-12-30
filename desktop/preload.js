@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('cb', {
     pick: () => ipcRenderer.invoke('ops-pick'),
     setup: (iso) => ipcRenderer.invoke('ops-setup', iso),
     open: () => ipcRenderer.invoke('ops-open'),
+    repair: () => ipcRenderer.invoke('ops-repair'),
     link: (w) => ipcRenderer.invoke('ops-link', w),
     onStep: (fn) => ipcRenderer.on('ops-step', (_e, s) => fn(s))
   }

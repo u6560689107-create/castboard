@@ -84,7 +84,7 @@ function openOps() {
 }
 async function startOps() {
   if (!isMac) { const r = getRobot(); if (r) { try { r.keyTap('d', 'command'); } catch {} } return; }   // su Windows l'OPS è questo PC
-  if (prefs.opsCreated && ops.utmPath()) { try { await ops.open(); return; } catch {} }
+  if (prefs.opsCreated && ops.utmPath()) { try { await opsOpenFixed(); return; } catch {} }
   openOps();
 }
 // Modalità OPS: questo PC (Windows 11 nativo) diventa la sorgente OPS della LIM, senza fili
@@ -439,11 +439,20 @@ ipcMain.handle('ops-setup', async (e, iso) => {
   try {
     if (typeof iso !== 'string' || !fs.existsSync(iso)) throw new Error('file ISO non trovato');
     const r = await ops.setup(iso, send);
-    prefs.opsCreated = true; prefs.opsIso = iso; savePrefs();
+    prefs.opsCreated = true; prefs.opsFixed = true; prefs.opsIso = iso; savePrefs();
     return { ok: true, ...r };
   } catch (err) { return { ok: false, error: err.message, iso: err.iso }; }
 });
-ipcMain.handle('ops-open', async () => { try { await ops.open(); return { ok: true }; } catch (err) { return { ok: false, error: err.message }; } });
+async function opsOpenFixed() {
+  if (!prefs.opsFixed) { try { await ops.repair(); prefs.opsFixed = true; savePrefs(); } catch {} }   // PC Windows creati con la versione precedente
+  await ops.open();
+}
+ipcMain.handle('ops-open', async () => { try { await opsOpenFixed(); return { ok: true }; } catch (err) { return { ok: false, error: err.message }; } });
+ipcMain.handle('ops-repair', async (e) => {
+  const send = (t) => { if (!e.sender.isDestroyed()) e.sender.send('ops-step', { t }); };
+  try { await ops.repair(send); prefs.opsFixed = true; savePrefs(); send('Avvio Windows 11…'); await ops.open(); return { ok: true }; }
+  catch (err) { return { ok: false, error: err.message }; }
+});
 ipcMain.handle('ops-link', (_e, which) => {
   if (which === 'automation') { resetAutomation(); return shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Automation'); }
   if (ops.MS_ISO[which]) return shell.openExternal(ops.MS_ISO[which]);

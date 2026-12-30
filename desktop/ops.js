@@ -124,9 +124,39 @@ async function setup(iso, step) {
     if (/-1743|not allowed|non autorizz/i.test(r.err)) throw new Error('automation');
     throw new Error('UTM non ha creato il PC Windows: ' + r.err.slice(0, 200));
   }
+  try { await repair(step); } catch (e) { step('Attenzione: ' + e.message); }
   step('Avvio Windows 11…');
   await open();
   return { created: true };
+}
+
+// UTM a volte ignora il tipo di collegamento dei dischi chiesto da AppleScript (disco «IDE»: sui Mac con chip
+// Apple non esiste). Qui si sistema direttamente la configurazione del PC Windows, con UTM chiuso.
+const BUNDLE = path.join(os.homedir(), 'Library', 'Containers', 'com.utmapp.UTM', 'Data', 'Documents', VM_NAME + '.utm');
+async function repair(step) {
+  const plist = path.join(BUNDLE, 'config.plist');
+  if (!fs.existsSync(plist)) throw new Error('non trovo il PC Windows in UTM (' + BUNDLE + ')');
+  step && step('Chiudo UTM per sistemare il PC Windows…');
+  await osa(`tell application "UTM"
+  try
+    if status of virtual machine named "${VM_NAME}" is not stopped then stop virtual machine named "${VM_NAME}" by force
+  end try
+  quit
+end tell`, 60000);
+  for (let i = 0; i < 40; i++) { const r = await run('pgrep', ['-x', 'UTM']); if (r.code) break; await new Promise((ok) => setTimeout(ok, 250)); }
+  const j = await run('plutil', ['-convert', 'json', '-o', '-', plist]);
+  if (j.code) throw new Error(/not permitted|denied/i.test(j.err) ? 'macOS non permette a CastBoard di aprire i dati di UTM: quando compare la richiesta «accedere ai dati di altre app» premi Consenti, poi riprova' : 'non riesco a leggere la configurazione di UTM');
+  const cfg = JSON.parse(j.out), arm = /aarch64|arm/i.test((cfg.System && cfg.System.Architecture) || '') || hostArch() === 'arm64';
+  const set = (k, t, v) => run('plutil', ['-replace', k, '-' + t, String(v), plist]);
+  const drives = Array.isArray(cfg.Drive) ? cfg.Drive : [];
+  step && step('Imposto il disco NVMe e i dischi di installazione USB…');
+  for (let i = 0; i < drives.length; i++) {
+    const d = drives[i], cd = /cd/i.test(d.ImageType || '') || d.ReadOnly === true;
+    const want = cd ? (arm ? 'USB' : 'IDE') : 'NVMe';
+    if (d.Interface !== want) await set(`Drive.${i}.Interface`, 'string', want);
+  }
+  if (cfg.QEMU) { await set('QEMU.TPMDevice', 'bool', 'YES'); await set('QEMU.UEFIBoot', 'bool', 'YES'); }
+  return { drives: drives.length };
 }
 
 async function open() {
@@ -139,4 +169,4 @@ end tell`, 60000);
   if (r.code) throw new Error(/-1743|not allowed/i.test(r.err) ? 'automation' : 'non riesco ad avviare Windows: ' + r.err.slice(0, 200));
 }
 
-module.exports = { VM_NAME, MS_ISO, utmPath, freeGB, hostArch, isoArch, vmState, setup, open, _vmScript: vmScript };
+module.exports = { VM_NAME, MS_ISO, utmPath, freeGB, hostArch, isoArch, vmState, setup, open, repair, _vmScript: vmScript };
